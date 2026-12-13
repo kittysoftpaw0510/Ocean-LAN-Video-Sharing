@@ -583,9 +583,10 @@ with the PC's sound or without. View only (nothing typed or clicked at the viewe
   it here; the board goes on. A floating board, its shapes' choice and the bars open on the monitor shared.
 - **Pointing.** A click on the picture in the viewer sends where (parts of the picture's width and height:
   `POST /p/screen/{id}/point`, event `screenPoint` at the host: 21 ms between two test nodes); holding the button
-  sends the pointer as it moves (30 a second at most) and `up`. The host's app maps it to what it shares (a screen,
+  sends the pointer as it moves (30 a second at most) and `up`; a right click is kind `right` (the same ring; the
+  small mouse before the name has its right button filled, not its left; a host before 1.8.0 shows it as a click). The host's app maps it to what it shares (a screen,
   a part of one, a window where it is now; a window resized since the start sits in the picture with bars, which
-  are taken off) and shows a ripple with the viewer's name in their colour, or a dot that follows, in a
+  are taken off) and shows a ring from the spot with the viewer's name in their colour, or a dot that follows, in a
   click-through window on top (`PointerOverlay`). That window is in the capture, so everybody watching sees it too
   (a window's own capture doesn't take other windows: there only the host sees it).
 - Local API: `/api/screen` (GET, `/start`, `/invite`, `/stop`, `/sound`, `/feed/{id}`, `/feed/{id}/sound`, `/board`),

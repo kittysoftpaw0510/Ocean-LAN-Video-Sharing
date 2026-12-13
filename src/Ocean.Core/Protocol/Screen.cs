@@ -390,12 +390,13 @@ public static class BoardLimits
 
 /// <summary>
 /// A viewer points at the shared picture: x and y are where, as parts of the picture's width and height (0 to 1).
-/// click: a short ripple at that spot on the sharing PC's screen; move: a pointer that follows (the mouse button is
-/// held); up: the pointer goes. The host fills in who.
+/// click: a short ripple at that spot on the sharing PC's screen; right: the same for a right click, marked as one
+/// (an Ocean before 1.8.0 shows it as a click); move: a pointer that follows (the mouse button is held); up: the
+/// pointer goes. The host fills in who.
 /// </summary>
 public sealed class ScreenPointDto
 {
-    public const string Click = "click", Move = "move", Up = "up";
+    public const string Click = "click", Right = "right", Move = "move", Up = "up";
     public double X { get; set; }
     public double Y { get; set; }
     public string Kind { get; set; } = Click;

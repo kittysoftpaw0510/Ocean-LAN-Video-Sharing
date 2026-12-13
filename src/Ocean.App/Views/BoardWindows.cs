@@ -70,7 +70,8 @@ public sealed class BoardWindow : Window
 
 /// <summary>
 /// Where viewers point, shown on my screen: over exactly what I share (a screen, a part of one, a window), on top,
-/// never in the way of the mouse. A click is a ripple with the viewer's name in their colour; a held button is a
+/// never in the way of the mouse. A click is a ring from the spot with the viewer's name in their colour and a small
+/// mouse showing which button; a held button is a
 /// pointer that follows. It is part of the shared picture (for a screen or a part of one), so everybody watching
 /// sees it too; a window's own capture doesn't take other windows, so there only I see it.
 /// </summary>
@@ -108,6 +109,7 @@ public sealed class PointerOverlay : IDisposable
         {
             case ScreenPointDto.Move: Laser(p.PeerId, p.PeerName, color, x, y); break;
             case ScreenPointDto.Up: End(p.PeerId); break;
+            case ScreenPointDto.Right: Ripple(p.PeerName, color, x, y, right: true); break;
             default: Ripple(p.PeerName, color, x, y); break;
         }
     }
@@ -160,44 +162,68 @@ public sealed class PointerOverlay : IDisposable
         _tidy.Start();
     }
 
-    private static Border Tag(string name, Color color) => new()
-    {
-        Background = new SolidColorBrush(color), CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 2, 8, 3),
-        Child = new TextBlock { Text = name, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0x0A, 0x11, 0x20)), FontFamily = new FontFamily("Segoe UI") },
-        Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Opacity = 0.45 },
-    };
+    private static readonly Brush Ink = Frozen(Color.FromRgb(0x0A, 0x11, 0x20));
+    private static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
-    /// <summary>A click: rings that spread from the spot, a dot, and the name beside it; gone after about 1.6 s.</summary>
-    private void Ripple(string name, Color color, double x, double y)
+    /// <summary>The name in the viewer's colour; for a click, a small mouse before it with the button pressed filled in.</summary>
+    private static Border Tag(string name, Color color, bool? right = null)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        if (right is { } r) row.Children.Add(MouseGlyph(r));
+        row.Children.Add(new TextBlock { Text = name, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Ink, FontFamily = new FontFamily("Segoe UI"), VerticalAlignment = VerticalAlignment.Center });
+        return new Border
+        {
+            Background = new SolidColorBrush(color), CornerRadius = new CornerRadius(8), Padding = new Thickness(right is null ? 6 : 5, 1, 6, 2), Child = row,
+            Effect = new DropShadowEffect { BlurRadius = 4, ShadowDepth = 1, Opacity = 0.35 },
+        };
+    }
+
+    /// <summary>A mouse 8 × 11: its left or right button filled (which one was clicked).</summary>
+    private static FrameworkElement MouseGlyph(bool right)
+    {
+        const double w = 8, h = 11, split = 4.5;
+        var c = new Canvas { Width = w, Height = h, Margin = new Thickness(0, 1, 4, 0), VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+        // the pressed button: a quarter of the rounded top, down to the split
+        c.Children.Add(new System.Windows.Shapes.Path
+        {
+            Fill = Ink,
+            Data = Geometry.Parse(right ? "M4,4.5 L8,4.5 L8,4 A4,4 0 0 0 4,0 Z" : "M4,4.5 L0,4.5 L0,4 A4,4 0 0 1 4,0 Z"),
+        });
+        c.Children.Add(new System.Windows.Shapes.Rectangle { Width = w, Height = h, RadiusX = w / 2, RadiusY = w / 2, Stroke = Ink, StrokeThickness = 1 });
+        c.Children.Add(new System.Windows.Shapes.Line { X1 = w / 2, Y1 = 0.5, X2 = w / 2, Y2 = split, Stroke = Ink, StrokeThickness = 1 });
+        c.Children.Add(new System.Windows.Shapes.Line { X1 = 0.5, Y1 = split, X2 = w - 0.5, Y2 = split, Stroke = Ink, StrokeThickness = 1 });
+        return c;
+    }
+
+    /// <summary>
+    /// A click: one ring spreading from a dot at the spot, and the name with a small mouse showing which button
+    /// (the same look for both; only the filled button differs). Gone after about 1.5 s.
+    /// </summary>
+    private void Ripple(string name, Color color, double x, double y, bool right = false)
     {
         var brush = new SolidColorBrush(color);
         var group = new Canvas();
-        for (var i = 0; i < 2; i++)
+        var ring = new System.Windows.Shapes.Ellipse { Stroke = brush, StrokeThickness = 1.5, Width = 40, Height = 40, RenderTransformOrigin = new Point(0.5, 0.5) };
+        var scale = new ScaleTransform(0.2, 0.2);
+        ring.RenderTransform = scale;
+        Canvas.SetLeft(ring, x - 20); Canvas.SetTop(ring, y - 20);
+        var grow = new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(650)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+        ring.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.95, 0, TimeSpan.FromMilliseconds(650)));
+        group.Children.Add(ring);
+        var dot = new System.Windows.Shapes.Ellipse
         {
-            var ring = new System.Windows.Shapes.Ellipse { Stroke = brush, StrokeThickness = 3, Width = 80, Height = 80, RenderTransformOrigin = new Point(0.5, 0.5) };
-            var scale = new ScaleTransform(0.1, 0.1);
-            ring.RenderTransform = scale;
-            Canvas.SetLeft(ring, x - 40); Canvas.SetTop(ring, y - 40);
-            var begin = TimeSpan.FromMilliseconds(220 * i);
-            var grow = new DoubleAnimation(0.1, 1, TimeSpan.FromMilliseconds(800)) { BeginTime = begin, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
-            ring.Opacity = 0;
-            ring.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimationUsingKeyFrames
-            {
-                BeginTime = begin,
-                KeyFrames = { new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.Zero)), new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(800))) },
-            });
-            group.Children.Add(ring);
-        }
-        var dot = new System.Windows.Shapes.Ellipse { Fill = brush, Width = 14, Height = 14, Stroke = Brushes.White, StrokeThickness = 2, Effect = new DropShadowEffect { Color = color, BlurRadius = 12, ShadowDepth = 0, Opacity = 0.9 } };
-        Canvas.SetLeft(dot, x - 7); Canvas.SetTop(dot, y - 7);
+            Fill = brush, Width = 8, Height = 8, Stroke = Brushes.White, StrokeThickness = 1.5,
+            Effect = new DropShadowEffect { Color = color, BlurRadius = 6, ShadowDepth = 0, Opacity = 0.7 },
+        };
+        Canvas.SetLeft(dot, x - 4); Canvas.SetTop(dot, y - 4);
         group.Children.Add(dot);
-        var tag = Tag(name, color);
-        Canvas.SetLeft(tag, x + 12); Canvas.SetTop(tag, y + 10);
+        var tag = Tag(name, color, right);
+        Canvas.SetLeft(tag, x + 7); Canvas.SetTop(tag, y + 6);
         group.Children.Add(tag);
         _canvas.Children.Add(group);
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(500)) { BeginTime = TimeSpan.FromMilliseconds(1100) };
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(400)) { BeginTime = TimeSpan.FromMilliseconds(1100) };
         fade.Completed += (_, _) => _canvas.Children.Remove(group);
         group.BeginAnimation(UIElement.OpacityProperty, fade);
     }
@@ -208,10 +234,10 @@ public sealed class PointerOverlay : IDisposable
         if (!_lasers.TryGetValue(peerId, out var l))
         {
             var g = new Canvas();
-            var dot = new System.Windows.Shapes.Ellipse { Fill = new SolidColorBrush(color), Width = 16, Height = 16, Stroke = Brushes.White, StrokeThickness = 2, Effect = new DropShadowEffect { Color = color, BlurRadius = 18, ShadowDepth = 0, Opacity = 1 } };
-            Canvas.SetLeft(dot, -8); Canvas.SetTop(dot, -8);
+            var dot = new System.Windows.Shapes.Ellipse { Fill = new SolidColorBrush(color), Width = 10, Height = 10, Stroke = Brushes.White, StrokeThickness = 1.5, Effect = new DropShadowEffect { Color = color, BlurRadius = 10, ShadowDepth = 0, Opacity = 0.9 } };
+            Canvas.SetLeft(dot, -5); Canvas.SetTop(dot, -5);
             var tag = Tag(name, color);
-            Canvas.SetLeft(tag, 12); Canvas.SetTop(tag, 10);
+            Canvas.SetLeft(tag, 8); Canvas.SetTop(tag, 7);
             g.Children.Add(dot); g.Children.Add(tag);
             _canvas.Children.Add(g);
             l = (g, DateTime.UtcNow);

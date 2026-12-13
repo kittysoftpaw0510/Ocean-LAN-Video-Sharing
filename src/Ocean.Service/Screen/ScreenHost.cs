@@ -840,7 +840,7 @@ public sealed class ScreenHost : IDisposable
         if (s is null || !s.Viewers.ContainsKey(clientId)) return false;
         point.PeerId = clientId; point.PeerName = clientName;
         point.X = Math.Clamp(point.X, 0, 1); point.Y = Math.Clamp(point.Y, 0, 1);
-        if (point.Kind is not (ScreenPointDto.Click or ScreenPointDto.Move or ScreenPointDto.Up)) point.Kind = ScreenPointDto.Click;
+        if (point.Kind is not (ScreenPointDto.Click or ScreenPointDto.Right or ScreenPointDto.Move or ScreenPointDto.Up)) point.Kind = ScreenPointDto.Click;
         _events.Publish("screenPoint", point);
         return true;
     }

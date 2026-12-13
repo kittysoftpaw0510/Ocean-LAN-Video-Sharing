@@ -456,6 +456,7 @@ public partial class ScreenViewWindow : Window
         Picture.MouseLeftButtonDown += OnPictureDown;
         Picture.MouseMove += OnPictureMove;
         Picture.MouseLeftButtonUp += OnPictureUp;
+        Picture.MouseRightButtonDown += OnPictureRight;
         if (view.Board is { } board)
         {
             Picture.Cursor = Cursors.Hand;
@@ -494,6 +495,15 @@ public partial class ScreenViewWindow : Window
         Picture.CaptureMouse();
     }
 
+    /// <summary>A right click on the picture: shown to the sharer (and everybody watching) as a right click.</summary>
+    private void OnPictureRight(object sender, MouseButtonEventArgs e)
+    {
+        if (!View.CanPoint || View.Ended || OnPicture(e) is not { } at) return;
+        _vm.SendPoint(at.X, at.Y, ScreenPointDto.Right);
+        Ring(e.GetPosition(Points));
+        e.Handled = true;
+    }
+
     private void OnPictureMove(object sender, MouseEventArgs e)
     {
         if (!_pointing || e.LeftButton != MouseButtonState.Pressed) return;
@@ -517,10 +527,10 @@ public partial class ScreenViewWindow : Window
     private void Ring(Point at)
     {
         var color = Controls.InitialsBrushConverter.ColorOf(View.Board?.MyId);
-        var ring = new System.Windows.Shapes.Ellipse { Stroke = new SolidColorBrush(color), StrokeThickness = 2.5, Width = 36, Height = 36, RenderTransformOrigin = new Point(0.5, 0.5), IsHitTestVisible = false };
+        var ring = new System.Windows.Shapes.Ellipse { Stroke = new SolidColorBrush(color), StrokeThickness = 1.5, Width = 28, Height = 28, RenderTransformOrigin = new Point(0.5, 0.5), IsHitTestVisible = false };
         var scale = new ScaleTransform(0.3, 0.3);
         ring.RenderTransform = scale;
-        Canvas.SetLeft(ring, at.X - 18); Canvas.SetTop(ring, at.Y - 18);
+        Canvas.SetLeft(ring, at.X - 14); Canvas.SetTop(ring, at.Y - 14);
         Points.Children.Add(ring);
         var grow = new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(420)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
