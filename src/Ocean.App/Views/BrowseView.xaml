@@ -83,14 +83,21 @@
                       Visibility="{Binding IsPlayable, Converter={StaticResource BoolToVis}}">
                 <MenuItem.Icon><TextBlock Text="&#xE8A7;" Style="{StaticResource Icon}"/></MenuItem.Icon>
             </MenuItem>
-            <Separator/>
+            <!-- (only under something: a file Ocean doesn't open has nothing above it) -->
+            <Separator Visibility="{Binding Opens, Converter={StaticResource BoolToVis}}"/>
             <MenuItem Header="Download" Command="{Binding PlacementTarget.Tag.DownloadCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}">
                 <MenuItem.Icon><TextBlock Text="&#xE896;" Style="{StaticResource Icon}"/></MenuItem.Icon>
             </MenuItem>
             <MenuItem Header="Download to…" Command="{Binding PlacementTarget.Tag.DownloadToCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}">
                 <MenuItem.Icon><TextBlock Text="&#xE8DA;" Style="{StaticResource Icon}"/></MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="Copy stream link" Command="{Binding PlacementTarget.Tag.CopyLinkCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}">
+            <!-- a link to the file on this PC: a video or music plays from it (VLC...), anything else is saved from it (a browser) -->
+            <MenuItem Header="Copy stream link" Command="{Binding PlacementTarget.Tag.CopyLinkCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"
+                      Visibility="{Binding IsPlayable, Converter={StaticResource BoolToVis}}" ToolTip="A link to paste into VLC or another player on this PC: it plays it straight from the other PC">
+                <MenuItem.Icon><TextBlock Text="&#xE71B;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Copy download link" Command="{Binding PlacementTarget.Tag.CopyLinkCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"
+                      Visibility="{Binding IsPlayable, Converter={StaticResource InvBoolToVis}}" ToolTip="A link to paste into a browser on this PC: it saves the file straight from the other PC">
                 <MenuItem.Icon><TextBlock Text="&#xE71B;" Style="{StaticResource Icon}"/></MenuItem.Icon>
             </MenuItem>
             <Separator Visibility="{Binding CanVote, Converter={StaticResource BoolToVis}}"/>

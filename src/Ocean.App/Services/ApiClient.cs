@@ -81,11 +81,12 @@ public sealed class ApiClient
 
     // ---- URL helpers -------------------------------------------------------------------
 
-    public string StreamUrl(string peerId, string itemId, string name)
+    /// <param name="download">A link a browser saves the file from (under its full name) instead of playing it.</param>
+    public string StreamUrl(string peerId, string itemId, string name, bool download = false)
     {
         var safe = SafeNames.FileName(name, "video");
         if (safe.Length > 80) safe = Path.GetFileNameWithoutExtension(safe)[..Math.Min(60, Path.GetFileNameWithoutExtension(safe).Length)] + Path.GetExtension(safe);
-        return $"{BaseUrl}/api/peers/{peerId}/stream/{itemId}/{Uri.EscapeDataString(safe)}?k={Token}";
+        return $"{BaseUrl}/api/peers/{peerId}/stream/{itemId}/{Uri.EscapeDataString(safe)}?k={Token}" + (download ? "&dl=1" : "");
     }
 
     public string PeerThumbPath(string peerId, string itemId) => $"/api/peers/{peerId}/thumb/{itemId}";

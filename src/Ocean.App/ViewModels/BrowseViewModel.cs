@@ -416,7 +416,14 @@ public partial class BrowseViewModel : ObservableObject
     private void CopyLink(ItemVm? item)
     {
         if (item is null) return;
-        try { System.Windows.Clipboard.SetText(_main.Api.StreamUrl(Peer.Id, item.Id, item.Name)); _main.Toast("Link copied", "Paste it into VLC or any player on this PC.", "success"); }
+        // a video or music plays from the link (VLC...); anything else is saved from it (a browser)
+        var play = item.IsPlayable;
+        try
+        {
+            System.Windows.Clipboard.SetText(_main.Api.StreamUrl(Peer.Id, item.Id, item.Name, download: !play));
+            if (play) _main.Toast("Stream link copied", "Paste it into VLC or any player on this PC.", "success");
+            else _main.Toast("Download link copied", "Paste it into a browser on this PC to save the file.", "success");
+        }
         catch { }
     }
 

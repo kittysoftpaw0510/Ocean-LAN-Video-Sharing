@@ -29,6 +29,9 @@
 - Video playback goes through `GET /api/peers/{peer}/stream/{item}/{name}?k=token` on the loopback
   listener. The service forwards `Range` requests to the owner over TLS and pipes the body back. Because
   this is a plain local HTTP URL, any player works (WPF MediaElement, VLC, a browser).
+- The same URL with `&dl=1` is a download link (*Copy download link*, offered for files that aren't video or
+  music): it's sent as an attachment under the file's own name, asked of the owner as a download (behind
+  viewers), and kept out of the stream cache. Ranges still work, so a browser can resume it.
 
 ## Identity and transport security
 

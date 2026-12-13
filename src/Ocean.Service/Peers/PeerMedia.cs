@@ -32,12 +32,17 @@ public sealed class PeerMedia
         _peers = peers; _cache = cache; _downloads = downloads; _uploads = uploads; _ahead = ahead; _log = log;
     }
 
+    /// <remarks>"?dl=1": a download link (a browser on this PC saves the file): sent as an attachment under its own
+    /// name, asked of the owner as a download (behind viewers), and not kept in the stream cache, which is room for
+    /// what's being watched.</remarks>
     public async Task ServeAsync(HttpContext ctx, string peerId, string itemId)
     {
         var item = _peers.FindItem(peerId, itemId);
+        var asDownload = ctx.Request.Query["dl"] == "1";
+        if (asDownload) Attach(ctx, item?.Name ?? ctx.Request.RouteValues["name"] as string);
         if (item is null || item.Size <= 0 || (item.Lock is not null && !item.Unlocked))
         {
-            await PassThroughAsync(ctx, peerId, itemId);
+            await PassThroughAsync(ctx, peerId, itemId, asDownload);
             return;
         }
 
@@ -49,8 +54,21 @@ public sealed class PeerMedia
             return;
         }
 
+        if (asDownload) await ServeCachedAsync(ctx, peerId, item, download: true, fill: false);
         // (where the player really reads: reading ahead follows it)
-        await ServeCachedAsync(ctx, peerId, item, played: pos => _ahead.PlayerRead(peerId, item.Id, pos));
+        else await ServeCachedAsync(ctx, peerId, item, played: pos => _ahead.PlayerRead(peerId, item.Id, pos));
+    }
+
+    /// <summary>"Save this, as <paramref name="name"/>" (any name a browser can't take as is, in its UTF-8 form too).</summary>
+    private static void Attach(HttpContext ctx, string? name)
+    {
+        var header = new ContentDispositionHeaderValue("attachment");
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            header.FileName = name.All(c => c is >= ' ' and < (char)127 && c != '"' && c != '\\') ? name : "download" + Path.GetExtension(name);
+            header.FileNameStar = name;
+        }
+        ctx.Response.Headers.ContentDisposition = header.ToString();
     }
 
     /// <summary>
@@ -88,7 +106,8 @@ public sealed class PeerMedia
         finally { slot?.Dispose(); }
     }
 
-    private async Task ServeCachedAsync(HttpContext ctx, string peerId, ItemDto item, Stream? dest = null, bool download = false, Action<long>? played = null)
+    private async Task ServeCachedAsync(HttpContext ctx, string peerId, ItemDto item, Stream? dest = null, bool download = false, Action<long>? played = null,
+        bool fill = true)
     {
         var size = item.Size;
         var res = ctx.Response;
@@ -120,7 +139,7 @@ public sealed class PeerMedia
         {
             var into = dest ?? res.Body;
             if (played is not null) { played(from); into = new ReportingStream(into, from, played); }
-            await _cache.CopyAsync(peerId, item, from, to, into, fill: true, download, ctx.RequestAborted);
+            await _cache.CopyAsync(peerId, item, from, to, into, fill, download, ctx.RequestAborted);
         }
         catch (Exception ex) when (!res.HasStarted && ex is PeerStatusException or PeerUnavailableException or HttpRequestException)
         {
@@ -150,11 +169,11 @@ public sealed class PeerMedia
     }
 
     /// <summary>The previous behaviour: forward the request to the owner and copy the answer back.</summary>
-    private async Task PassThroughAsync(HttpContext ctx, string peerId, string itemId)
+    private async Task PassThroughAsync(HttpContext ctx, string peerId, string itemId, bool download = false)
     {
         var range = ctx.Request.Headers.Range.ToString();
         HttpResponseMessage resp;
-        try { resp = await _peers.OpenStreamAsync(peerId, itemId, string.IsNullOrEmpty(range) ? null : range, ctx.RequestAborted); }
+        try { resp = await _peers.OpenStreamAsync(peerId, itemId, string.IsNullOrEmpty(range) ? null : range, ctx.RequestAborted, download); }
         catch (PeerUnavailableException) { ctx.Response.StatusCode = 503; return; }
         catch (HttpRequestException) { ctx.Response.StatusCode = 502; return; }
         catch (OperationCanceledException) { return; }
