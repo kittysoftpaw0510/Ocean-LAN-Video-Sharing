@@ -42,6 +42,8 @@ public sealed class CatalogDto
     public CastPlanDto? CastPlan { get; set; }
     /// <summary>The screen this node shares with everyone right now, if any.</summary>
     public ScreenInfoDto? Screen { get; set; }
+    /// <summary>Its user's picture: a short fingerprint of it (GET /p/avatar), null for none (older Ocean: never).</summary>
+    public string? Avatar { get; set; }
 }
 
 public sealed class ShareDto
@@ -171,6 +173,8 @@ public sealed class NodeStatusDto
     public int PeerPort { get; set; }
     public int NewDays { get; set; }
     public long CatalogVersion { get; set; }
+    /// <summary>My picture's fingerprint (GET /api/me/avatar), null for none.</summary>
+    public string? Avatar { get; set; }
     /// <summary>How the service talks to the network right now, e.g. "Compatibility mode (classic networking): ...".</summary>
     public string NetworkInfo { get; set; } = "";
 }
@@ -202,6 +206,25 @@ public sealed class PeerDto
     public CastPlanDto? CastPlan { get; set; }
     /// <summary>The screen it shares with everyone right now, if any.</summary>
     public ScreenInfoDto? Screen { get; set; }
+    /// <summary>Its user's picture's fingerprint (GET /api/peers/{id}/avatar), null for none.</summary>
+    public string? Avatar { get; set; }
+}
+
+/// <summary>A user's picture: a small square JPEG (the app crops and scales it; the service only checks it).</summary>
+public static class AvatarLimits
+{
+    /// <summary>Pixels a side.</summary>
+    public const int Size = 192;
+    /// <summary>Far above what a 192 × 192 JPEG takes (~10–20 KB): anything bigger isn't one.</summary>
+    public const int MaxBytes = 256 * 1024;
+
+    /// <summary>A JPEG or a PNG of a sensible size (by its first bytes).</summary>
+    public static bool LooksRight(byte[] b)
+        => b.Length is >= 64 and <= MaxBytes
+           && ((b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) || (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47));
+
+    /// <summary>Its fingerprint: the first 12 hex digits of its SHA-256.</summary>
+    public static string Hash(byte[] b) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b), 0, 6).ToLowerInvariant();
 }
 
 public sealed class ItemOverrideDto

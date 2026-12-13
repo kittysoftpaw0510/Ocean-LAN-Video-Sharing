@@ -79,6 +79,7 @@ builder.Services.AddSingleton(new HostInfo(isService));
 builder.Services.AddSingleton<EventHub>();
 builder.Services.AddSingleton<StaWorker>();
 builder.Services.AddSingleton<CatalogService>();
+builder.Services.AddSingleton<AvatarStore>();
 builder.Services.AddSingleton<ThumbnailService>();
 builder.Services.AddSingleton<PeerRegistry>();
 builder.Services.AddSingleton<AccessService>();
@@ -280,6 +281,7 @@ app.Services.GetRequiredService<Ocean.Service.Screen.ScreenHost>();  // puts the
 app.Services.GetRequiredService<Ocean.Service.Screen.ScreenAsks>();  // times out screen requests
 app.Services.GetRequiredService<Ocean.Service.Social.Ratings>();     // puts the votes on my videos in my catalog
 app.Services.GetRequiredService<Ocean.Service.Social.Notes>();       // puts the number of notes on my videos in my catalog
+app.Services.GetRequiredService<AvatarStore>();                       // puts my picture's fingerprint in my catalog
 
 log.LogInformation("Ocean {Version} starting as {Mode}; node {Node} ({Name}); data {Dir}; local {Local}, peers {Peer}, discovery {Disc}",
     OceanDefaults.AppVersion, isService ? "Windows service" : "background process", NodeIdentity.ShortId(identity.NodeId), cfg.NodeName,

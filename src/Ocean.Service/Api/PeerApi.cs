@@ -376,6 +376,14 @@ public static class PeerApi
             return Results.Text(text, "text/plain; charset=utf-8");
         });
 
+        // this PC's user picture (as public as its name: any PC of the group may see it)
+        g.MapGet("/avatar", (HttpContext ctx, State.AvatarStore avatar) =>
+        {
+            if (avatar.FilePath is not { } path || avatar.Hash is not { } hash) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "private, max-age=86400";
+            return Results.File(path, "image/jpeg", entityTag: new EntityTagHeaderValue($"\"{hash}\""));
+        });
+
         g.MapGet("/thumb/{itemId}", async (HttpContext ctx, string itemId, CatalogService catalog, AccessService access, ThumbnailService thumbs, ConfigStore config) =>
         {
             if (config.Current.SharingPaused) return Results.StatusCode(503);

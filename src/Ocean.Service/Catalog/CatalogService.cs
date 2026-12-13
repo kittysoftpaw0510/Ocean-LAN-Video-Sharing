@@ -630,7 +630,7 @@ public sealed class CatalogService : IDisposable
             NodeId = nodeId, NodeName = nodeName, UserName = userName, Host = Environment.MachineName,
             AppVersion = OceanDefaults.AppVersion, Os = Ocean.Service.State.SystemInfo.Windows,
             Version = Version, GeneratedAt = DateTimeOffset.UtcNow, Cast = CastLookup?.Invoke(), CastPlan = CastPlanLookup?.Invoke(),
-            Screen = ScreenLookup?.Invoke(),
+            Screen = ScreenLookup?.Invoke(), Avatar = AvatarLookup?.Invoke(),
         };
         if (paused) return cat;
         foreach (var share in Shares)
@@ -1038,6 +1038,11 @@ public sealed class CatalogService : IDisposable
     public Func<string, int>? ViewerLookup { get; set; }
     /// <summary>A multicast started or ended: everyone should learn it at once.</summary>
     public void NotifyCastChanged() => Bump("cast");
+
+    /// <summary>Set by the avatar store: my picture's fingerprint (null for none), told with the catalog.</summary>
+    public Func<string?>? AvatarLookup { get; set; }
+    /// <summary>My picture changed: other PCs learn it with the next catalog version (and fetch it once).</summary>
+    public void NotifyAvatarChanged() => Bump("avatar");
 
     private static readonly TimeSpan BumpSoonEvery = TimeSpan.FromSeconds(8);
     private readonly object _soonLock = new();

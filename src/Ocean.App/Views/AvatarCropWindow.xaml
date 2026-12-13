@@ -1,0 +1,36 @@
+<Window x:Class="Ocean.App.Views.AvatarCropWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Your picture" Width="372" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource Bg1}" Foreground="{StaticResource Text}" FontFamily="{StaticResource UiFont}" ShowInTaskbar="False">
+    <StackPanel Margin="24,20,24,20">
+        <TextBlock Text="Your picture" Style="{StaticResource H2}"/>
+        <TextBlock Text="Drag to place it in the circle; scroll or slide to zoom." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,14"/>
+        <!-- the picture under a round window: what's inside the circle is what others see -->
+        <Grid x:Name="Stage" Width="280" Height="280" ClipToBounds="True" Background="#05070D" Cursor="SizeAll"
+              MouseLeftButtonDown="Stage_MouseDown" MouseMove="Stage_MouseMove" MouseLeftButtonUp="Stage_MouseUp" MouseWheel="Stage_MouseWheel">
+            <Canvas>
+                <Image x:Name="Photo" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Canvas>
+            <Path Fill="#A6000000" IsHitTestVisible="False">
+                <Path.Data>
+                    <CombinedGeometry GeometryCombineMode="Exclude">
+                        <CombinedGeometry.Geometry1><RectangleGeometry Rect="0,0,280,280"/></CombinedGeometry.Geometry1>
+                        <CombinedGeometry.Geometry2><EllipseGeometry Center="140,140" RadiusX="140" RadiusY="140"/></CombinedGeometry.Geometry2>
+                    </CombinedGeometry>
+                </Path.Data>
+            </Path>
+            <Ellipse Stroke="#59FFFFFF" StrokeThickness="1" IsHitTestVisible="False"/>
+        </Grid>
+        <DockPanel Margin="0,14,0,0">
+            <TextBlock DockPanel.Dock="Left" Text="&#xE71F;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource TextDim}" VerticalAlignment="Center"/>
+            <TextBlock DockPanel.Dock="Right" Text="&#xE8A3;" Style="{StaticResource Icon}" FontSize="15" Foreground="{StaticResource TextDim}" VerticalAlignment="Center"/>
+            <Slider x:Name="Zoom" Minimum="1" Maximum="4" Value="1" Margin="10,0" VerticalAlignment="Center" ValueChanged="Zoom_ValueChanged"
+                    AutomationProperties.Name="Zoom"/>
+        </DockPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button Content="Cancel" Style="{StaticResource BtnGhost}" Click="Cancel_Click" IsCancel="True"/>
+            <Button Content="Use this picture" Style="{StaticResource BtnPrimary}" Click="Ok_Click" Margin="8,0,0,0" IsDefault="True"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

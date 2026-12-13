@@ -45,6 +45,8 @@ public sealed class PeerService : IDisposable
     private readonly ILogger<PeerService> _log;
     private readonly string _statePath;
     private readonly string _thumbDir;
+    private readonly string _avatarDir = Path.Combine(OceanDefaults.DataDir, "cache", "avatars");
+    private readonly ConcurrentDictionary<string, Task<string?>> _avatarInflight = new();
     private readonly ConcurrentDictionary<string, CatalogDto> _catalogs = new();
     /// <summary>ETag of the catalog we hold per node (sent back so the owner can answer 304 or a delta).</summary>
     private readonly ConcurrentDictionary<string, string> _etags = new();
@@ -295,6 +297,7 @@ public sealed class PeerService : IDisposable
             Cast = p.Online ? cat?.Cast : null,
             CastPlan = p.Online ? cat?.CastPlan : null,
             Screen = p.Online ? cat?.Screen : null,
+            Avatar = cat?.Avatar,
             CatalogVersion = p.CatalogVersion, LastSeen = p.LastSeen, FirstSeen = p.FirstSeen, Online = p.Online, OfflineSince = p.OfflineSince,
             ShareCount = p.ShareCount,
             ItemCount = cat?.Shares.Sum(s => s.ItemCount) ?? 0,
@@ -605,9 +608,9 @@ public sealed class PeerService : IDisposable
                     return await FetchCatalogAsync(peerId, ct, fullOnly: true);
                 }
                 var changedItems = cat.Shares.Sum(s => s.Items.Count);
-                var deltaCast = cat.Cast; var deltaPlan = cat.CastPlan; var deltaScreen = cat.Screen;
+                var deltaCast = cat.Cast; var deltaPlan = cat.CastPlan; var deltaScreen = cat.Screen; var deltaAvatar = cat.Avatar;
                 cat = MergeDelta(previous, cat);
-                cat.Cast = deltaCast; cat.CastPlan = deltaPlan; cat.Screen = deltaScreen;
+                cat.Cast = deltaCast; cat.CastPlan = deltaPlan; cat.Screen = deltaScreen; cat.Avatar = deltaAvatar;
                 _log.LogDebug("catalog v{Version} from {Peer}: {Changed} changed, {Removed} removed since v{From}",
                     cat.Version, peer.Name, changedItems, cat.RemovedItems?.Count ?? 0, from);
                 cat.RemovedItems = null;
@@ -892,6 +895,54 @@ public sealed class PeerService : IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _log.LogDebug(ex, "thumb fetch failed {Peer}/{Item}", peerId, itemId);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Another PC's user picture, as its catalog names it: from the cache when it's there (also with that PC offline),
+    /// else fetched once (a few KB). Null when it has none, or it can't be had now.
+    /// </summary>
+    public Task<string?> GetAvatarPathAsync(string peerId, CancellationToken ct)
+    {
+        if (!_catalogs.TryGetValue(peerId, out var cat) || cat.Avatar is not { Length: > 0 } hash || hash.Any(c => !char.IsAsciiHexDigit(c)))
+            return Task.FromResult<string?>(null);
+        var prefix = peerId[..Math.Min(16, peerId.Length)];
+        var file = Path.Combine(_avatarDir, $"{prefix}-{hash}.jpg");
+        if (File.Exists(file)) return Task.FromResult<string?>(file);
+        if (!IsOnline(peerId)) return Task.FromResult<string?>(null);
+        return _avatarInflight.GetOrAdd(file, k => FetchAvatarAsync(peerId, prefix, hash, file, ct).ContinueWith(t =>
+        {
+            _avatarInflight.TryRemove(file, out _);
+            return t.IsCompletedSuccessfully ? t.Result : null;
+        }, TaskScheduler.Default));
+    }
+
+    private async Task<string?> FetchAvatarAsync(string peerId, string prefix, string hash, string file, CancellationToken ct)
+    {
+        if (!_registry.TryGetOnline(peerId, out var peer)) return null;
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(20));
+            var req = _client.Build(peer, HttpMethod.Get, "/p/avatar", GrantsFor(peerId));
+            using var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            if (!resp.IsSuccessStatusCode || resp.Content.Headers.ContentLength > AvatarLimits.MaxBytes) return null;
+            var bytes = await resp.Content.ReadAsByteArrayAsync(cts.Token);
+            // what the catalog named, nothing else (a picture changed meanwhile comes with the next catalog)
+            if (!AvatarLimits.LooksRight(bytes) || AvatarLimits.Hash(bytes) != hash) return null;
+            Directory.CreateDirectory(_avatarDir);
+            var tmp = file + "." + Guid.NewGuid().ToString("N")[..6] + ".tmp";
+            await File.WriteAllBytesAsync(tmp, bytes, cts.Token);
+            File.Move(tmp, file, overwrite: true);
+            // the pictures it had before go
+            foreach (var old in Directory.EnumerateFiles(_avatarDir, prefix + "-*.jpg"))
+                if (!string.Equals(old, file, StringComparison.OrdinalIgnoreCase)) try { File.Delete(old); } catch { }
+            return file;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _log.LogDebug(ex, "avatar fetch failed {Peer}", peerId);
             return null;
         }
     }

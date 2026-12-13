@@ -38,6 +38,40 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _streamCacheGB = 5;
     [ObservableProperty] private string _streamCacheUsedText = "";
     [ObservableProperty] private bool _runAtStartup;
+
+    // ---- my picture (applied at once, not with Save): others see it next to my name
+    [ObservableProperty] private bool _hasPicture;
+    public string MyId => _main.Status?.NodeId ?? "me";
+    public string MyInitials => PeerVm.InitialsOf(UserName, NodeName);
+
+    [RelayCommand]
+    private async Task ChoosePicture()
+    {
+        var jpeg = _main.Dialogs.PickAvatar();
+        if (jpeg is null) return;
+        try
+        {
+            await _main.Api.PutBytesAsync<System.Text.Json.JsonElement>("/api/me/avatar", jpeg, "image/jpeg");
+            var hash = AvatarLimits.Hash(jpeg);
+            if (_main.Status is { } st) st.Avatar = hash;
+            Services.Avatars.PutMine(hash, jpeg);
+            HasPicture = true;
+            _main.Toast("Picture set", "Others on the network see it next to your name.", "success");
+        }
+        catch (Exception ex) { _main.Error("Could not set your picture", ex); }
+    }
+
+    [RelayCommand]
+    private async Task RemovePicture()
+    {
+        try
+        {
+            await _main.Api.DeleteAsync("/api/me/avatar");
+            if (_main.Status is { } st) { st.Avatar = null; Services.Avatars.SetMe(st.NodeId, null); }
+            HasPicture = false;
+        }
+        catch (Exception ex) { _main.Error("Could not remove your picture", ex); }
+    }
     [ObservableProperty] private bool _dirty;
     [ObservableProperty] private string? _savedMessage;
     [ObservableProperty] private string _nodeIdShort = "";
@@ -82,8 +116,8 @@ public partial class SettingsViewModel : ObservableObject
 
     public string UploadLimitText => UploadLimitKBps <= 0 ? "Unlimited" : UploadLimitKBps >= 1024 ? $"{UploadLimitKBps / 1024.0:0.#} MB/s" : $"{UploadLimitKBps} KB/s";
     partial void OnUploadLimitKBpsChanged(int value) { OnPropertyChanged(nameof(UploadLimitText)); MarkDirty(); }
-    partial void OnNodeNameChanged(string value) => MarkDirty();
-    partial void OnUserNameChanged(string value) => MarkDirty();
+    partial void OnNodeNameChanged(string value) { MarkDirty(); OnPropertyChanged(nameof(MyInitials)); }
+    partial void OnUserNameChanged(string value) { MarkDirty(); OnPropertyChanged(nameof(MyInitials)); }
     partial void OnSecretChanged(string value) => MarkDirty();
     partial void OnDownloadDirChanged(string value) { MarkDirty(); OnPropertyChanged(nameof(IsDefaultDownloadDir)); }
     partial void OnNewDaysChanged(int value) => MarkDirty();
@@ -136,6 +170,7 @@ public partial class SettingsViewModel : ObservableObject
             if (s is not null)
             {
                 NodeName = s.NodeName; UserName = s.UserName; Secret = s.Secret ?? ""; DownloadDir = s.DownloadDir;
+                HasPicture = _main.Status?.Avatar is not null; OnPropertyChanged(nameof(MyId));
                 UploadLimitKBps = s.UploadLimitKBps; NewDays = s.NewDays; MaxConcurrentDownloads = s.MaxConcurrentDownloads; NotifyNewVideos = s.NotifyNewVideos; OfflineKeepHours = s.OfflineKeepHours;
                 AllowPublicNetworks = s.AllowPublicNetworks; FirewallManaged = s.FirewallManaged; AllowBridging = s.AllowBridging;
                 UpdateMode = UpdateModes.Normalize(s.UpdateMode) ?? (s.CheckUpdates ? UpdateModes.AutoCheck : UpdateModes.Manual);

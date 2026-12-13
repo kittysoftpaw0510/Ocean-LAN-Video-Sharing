@@ -292,6 +292,7 @@ and the requester polls `GET /p/access/{requestId}` every 2 s.
 | GET | `/p/access/{id}` | poll a pending request |
 | GET | `/p/thumb/{itemId}` | JPEG; 403 `{error:"locked", lock}` when not authorized |
 | GET/HEAD | `/p/stream/{itemId}` | `Accept-Ranges: bytes`; rate-limited through a global token bucket when an upload cap is set; `{itemId}@light` = the lighter copy |
+| GET | `/p/avatar` | the user's picture (JPEG; 404 for none), as public as the PC's name |
 | GET | `/p/transcript/{itemId}/{n}` | a transcript of the video (see Transcripts) as UTF-8 text, under the video's own access rule |
 | GET/POST | `/p/light/{itemId}` | state of the lighter copy; POST asks for one ("I'm watching this") |
 | POST | `/p/cast/{id}/join`, `/beat`, `/leave`; GET `/state` | multicast: join (key + group), heartbeat with stats (returns the host's state), leave |
@@ -715,6 +716,21 @@ the number travels, as `ItemDto.NoteCount` in the catalog (a change bumps the ca
 - App: a panel beside the player (N, the 💬 button), or a window from a video's menu (one per video). Sorted Top
   (votes, a fresh note lifted a little), Newest or By moment; 30 at a time; long notes folded; read again every 20 s
   while shown.
+
+## User pictures (`Ocean.Service.State.AvatarStore`, app: `Services.Avatars`, `Controls.AvatarView`, `AvatarCropWindow`)
+
+- The app makes the picture: a photo (EXIF orientation applied, at most 1600 px a side) dragged and zoomed under a
+  round window, cut to a 192 × 192 JPEG (quality 90, ~5–20 KB). `PUT /api/me/avatar` stores it as `avatar.jpg` in
+  the data folder; the service only checks it is a JPEG or PNG of at most 256 KB (`AvatarLimits`). `DELETE` removes it.
+- Its fingerprint (12 hex digits of SHA-256) goes out as `CatalogDto.Avatar` (also on delta answers) and in
+  `/api/status`; a change bumps the catalog, so other PCs learn it with the next beacon. Nothing else is sent until a
+  picture is needed.
+- Another PC fetches `GET /p/avatar` once per fingerprint, accepts only bytes with that fingerprint, keeps them in
+  `cache\avatars\{node}-{hash}.jpg` (the node's older ones deleted) and serves them as `/api/peers/{id}/avatar`,
+  also while that PC is offline. `PeerDto.Avatar` tells the app the fingerprint.
+- App: `Avatars` holds each picture once (decoded at 128 px) and tells the circles when one arrives or changes
+  (one not to be had is asked again after a minute). `AvatarView` shows it, or the initials on the person's colour:
+  the list of PCs, a PC's page, notes, Settings.
 
 ## Transcripts (`Ocean.Core.Media.Transcripts`, app: `PlayerViewModel.Transcripts`)
 

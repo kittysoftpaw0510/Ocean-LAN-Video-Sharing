@@ -23,7 +23,7 @@ public static class LocalApi
         var g = app.MapGroup("/api");
 
         // ---------------------------------------------------------------- status / events
-        g.MapGet("/status", (ConfigStore config, NodeIdentity id, CatalogService catalog, HostInfo host) =>
+        g.MapGet("/status", (ConfigStore config, NodeIdentity id, CatalogService catalog, HostInfo host, AvatarStore avatar) =>
         {
             var c = config.Current;
             return Results.Json(new NodeStatusDto
@@ -31,7 +31,7 @@ public static class LocalApi
                 NodeId = id.NodeId, NodeName = c.NodeName, UserName = c.UserName, Host = Environment.MachineName,
                 Version = OceanDefaults.AppVersion, RealmSet = Realm.Normalize(c.Secret).Length > 0, SharingPaused = c.SharingPaused,
                 RunningAsService = host.RunningAsService, DataDir = OceanDefaults.DataDir, PeerPort = c.PeerPort, NewDays = c.NewDays,
-                CatalogVersion = catalog.Version,
+                CatalogVersion = catalog.Version, Avatar = avatar.Hash,
                 NetworkInfo = NetworkCompat.Describe(),
             }, Json.Options);
         });
@@ -115,6 +115,29 @@ public static class LocalApi
             catch (PeerUnavailableException ex) { return Results.Json(new AccessResponseDto { Status = AccessStatus.Error, Message = ex.Message }, Json.Options); }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
             { return Results.Json(new AccessResponseDto { Status = AccessStatus.Error, Message = "Could not reach the peer" }, Json.Options); }
+        });
+
+        // ---- my picture (the app crops and scales it), and other PCs' ----
+        g.MapGet("/me/avatar", (AvatarStore avatar) =>
+            avatar.FilePath is { } path ? Results.File(path, "image/jpeg") : Results.NotFound());
+        g.MapPut("/me/avatar", async (HttpContext ctx, AvatarStore avatar) =>
+        {
+            using var buf = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            int n;
+            while ((n = await ctx.Request.Body.ReadAsync(chunk, ctx.RequestAborted)) > 0)
+            {
+                buf.Write(chunk, 0, n);
+                if (buf.Length > AvatarLimits.MaxBytes) return Results.StatusCode(413);
+            }
+            return avatar.Set(buf.ToArray()) ? Results.Json(new { avatar = avatar.Hash }, Json.Options)
+                : Results.BadRequest(new ErrorDto { Error = "bad_image", Message = "Not a JPEG or PNG picture of a sensible size" });
+        });
+        g.MapDelete("/me/avatar", (AvatarStore avatar) => { avatar.Clear(); return Results.NoContent(); });
+        g.MapGet("/peers/{peerId}/avatar", async (string peerId, HttpContext ctx, PeerService peers) =>
+        {
+            var path = await peers.GetAvatarPathAsync(peerId, ctx.RequestAborted);
+            return path is null ? Results.NotFound() : Results.File(path, "image/jpeg");
         });
 
         g.MapGet("/peers/{peerId}/thumb/{itemId}", async (string peerId, string itemId, HttpContext ctx, PeerService peers) =>

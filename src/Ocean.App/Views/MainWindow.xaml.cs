@@ -104,6 +104,7 @@ public partial class MainWindow : Window, IDialogs
 
     public void ShowPeerInfo(PeerInfoViewModel info) => PeerInfoWindow.Show(Owner_, info);
     public void ShowNotes(NotesViewModel notes) => NotesWindow.Show(Owner_, notes);
+    public byte[]? PickAvatar() => AvatarCropWindow.Pick(Owner_);
 
     public Task<string?> NewPasswordAsync(string title, string subtitle)
         => Task.FromResult(PasswordWindow.Show(Owner_, title, subtitle, "Set password", confirm: true));

@@ -423,9 +423,7 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Border Width="46" Height="46" CornerRadius="23" Background="{Binding Peer.Id, Converter={StaticResource InitialsBrush}}">
-                <TextBlock Text="{Binding Peer.Initials}" FontWeight="Bold" FontSize="15" Foreground="#0A1120" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
+            <c:AvatarView Width="46" Height="46" PeerId="{Binding Peer.Id}" Initials="{Binding Peer.Initials}"/>
             <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Peer.Label}" Style="{StaticResource H1}"/>
                 <TextBlock Style="{StaticResource Muted}" Text="{Binding HeaderText}"/>

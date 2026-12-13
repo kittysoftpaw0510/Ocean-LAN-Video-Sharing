@@ -28,6 +28,8 @@ public interface IDialogs
     void ShowPeerInfo(PeerInfoViewModel info);
     /// <summary>The notes of one video in a window of their own (one per video).</summary>
     void ShowNotes(NotesViewModel notes);
+    /// <summary>A picture file, then the part of it to use: the user's new picture as a small JPEG, or null.</summary>
+    byte[]? PickAvatar();
 }
 
 public partial class PeerVm : ObservableObject
@@ -84,15 +86,15 @@ public partial class PeerVm : ObservableObject
     /// <summary>"Offline · last seen 5 min ago" (refreshes whenever the list is updated).</summary>
     public string OfflineText => OfflineSince is { } t ? $"Offline  ·  last seen {Format.Ago(t)}" : "Offline";
 
-    public string Initials
+    public string Initials => InitialsOf(User, Name);
+
+    /// <summary>"Ann Lee" → "AL", "ann" → "AN" (the user's name, else the PC's).</summary>
+    public static string InitialsOf(string? user, string? name)
     {
-        get
-        {
-            var src = string.IsNullOrWhiteSpace(User) ? Name : User;
-            var parts = src.Split(new[] { ' ', '.', '_', '-' }, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 2) return (parts[0][..1] + parts[1][..1]).ToUpperInvariant();
-            return src.Length >= 2 ? src[..2].ToUpperInvariant() : src.ToUpperInvariant();
-        }
+        var src = string.IsNullOrWhiteSpace(user) ? name ?? "" : user;
+        var parts = src.Split(new[] { ' ', '.', '_', '-' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return (parts[0][..1] + parts[1][..1]).ToUpperInvariant();
+        return src.Length >= 2 ? src[..2].ToUpperInvariant() : src.ToUpperInvariant();
     }
 
     public string Subtitle => (string.IsNullOrEmpty(User) || User == Name ? Host : $"{User} @ {Host}")
@@ -105,6 +107,7 @@ public partial class PeerVm : ObservableObject
         NewCount = d.NewCount; ItemCount = d.ItemCount; ShareCount = d.ShareCount; CatalogLoaded = d.CatalogLoaded; FirstSeen = d.FirstSeen;
         Online = d.Online; OfflineSince = d.OfflineSince; Via = d.Via; ViaCount = d.ViaCount; Cast = d.Cast; CastPlan = d.CastPlan; Screen = d.Screen;
         OnScreenStateChanged();
+        Services.Avatars.Update(Id, d.Avatar);
         OnPropertyChanged(nameof(Initials)); OnPropertyChanged(nameof(Subtitle)); OnPropertyChanged(nameof(Label)); OnPropertyChanged(nameof(OfflineText)); OnPropertyChanged(nameof(IsLive));
         OnPlanChanged();
     }

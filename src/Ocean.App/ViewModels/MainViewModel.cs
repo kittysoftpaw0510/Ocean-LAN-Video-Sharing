@@ -251,6 +251,7 @@ public partial class MainViewModel : ObservableObject
     private void ApplyStatus(NodeStatusDto status)
     {
         Status = status;
+        Services.Avatars.SetMe(status.NodeId, status.Avatar);
         SharingPaused = status.SharingPaused;
         MyName = DisplayNames.Of(status.UserName, status.NodeName);
         MyHost = status.NodeName;
