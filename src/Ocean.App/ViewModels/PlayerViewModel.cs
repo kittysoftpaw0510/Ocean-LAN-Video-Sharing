@@ -320,6 +320,7 @@ public partial class PlayerViewModel : ObservableObject
     // the band shown: how far ahead (eased), and where and when it was last drawn
     private double _shownAhead, _shownAt = -1;
     private DateTime _shownWhen;
+    private bool _zeroSkipped;
 
     // the video last told to the service (peer, item): when the player leaves it, it is let go of there
     private (string Peer, string Item)? _told;
@@ -341,6 +342,9 @@ public partial class PlayerViewModel : ObservableObject
         {
             if (_told is { } t && (t.Peer != peer.Id || t.Item != id)) LetGo();
             _told = (peer.Id, id);
+            // right after Play the player says 0:00 for a moment: not a seek to the start (once; a real one stays there)
+            if (PositionSeconds < 0.05 && _shownAt > 2 && !_zeroSkipped) { _zeroSkipped = true; return; }
+            _zeroSkipped = false;
             var b = await _main.Api.PostAsync<BufferDto>($"/api/peers/{peer.Id}/buffer", new BufferAskDto { ItemId = id, At = PositionSeconds });
             if (b is null || b.Size <= 0 || !ReferenceEquals(Peer, peer)) return;
             // from the playhead as far as it is loaded ahead (a video's bytes don't follow its time evenly: drawing

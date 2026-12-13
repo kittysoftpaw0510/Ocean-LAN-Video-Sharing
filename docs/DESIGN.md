@@ -832,26 +832,36 @@ Downloads read through the stream cache (below), so whatever was already watched
 - **Viewer side.** The player's requests go to `PeerMedia`: the same video in my own shares (name + size)
   or a finished download of it plays from disk; otherwise bytes come through the **stream cache**
   (read ahead of the player by `ReadAhead`: the app posts the playhead every second, `POST /api/peers/{id}/buffer`
-  {itemId, at} → the loaded byte runs and how many seconds are loaded ahead (the seek bar draws that from the
-  playhead: a video's bytes don't follow its time evenly, so byte ranges drawn on a time bar landed minutes away);
-  from where the player really reads (`PeerMedia` reports the bytes it sends the player; the even guess from the
-  average bit rate only until then, and after a seek until its first request; its pace there is measured from that)
-  the missing
-  blocks up to 10 s ahead (whatever its bit rate makes that, at most 128 MB and a tenth of the cache; 8 MB when its
-  length is unknown) are fetched as watching, the way a browser does (`StreamCache.FollowAsync`): one request
-  from the first missing byte, read only as far as 10 s beyond the player, asked again before every 64 KB, so the
-  bytes come at the video's own pace and the connection simply waits at the mark; a seek ends it (another starts
-  there), so does a pause of 20 s at the mark (the next read opens one). Before, it fetched 4 MB pieces once less
-  than 7 s were left: bursts, and a seek bar band that jumped. The seconds told back are measured from a line
-  fitted through the player's (time, byte) of the last seconds, not its last read (it reads in bursts); the player's own requests wait up to 3 s for a block being read ahead
-  (`StreamCache.AheadMark`) and otherwise fetch one block, so nothing comes twice; a new video replaces the session,
-  15 s without a post, or `POST /api/peers/{id}/buffer/close` from the player (closed, or another video), ends it,
-  and the video leaves the cache at once (`StreamCache.Forget`; still read by a download or a bridge: when that
-  ends). Measured at a 6 MB/s owner: 6–11 s ahead, 14 MB of a 51 MB video after 25 s, the player's longest
-  wait 13 ms; gone 0.3 s after the player closed. While it plays, what lies more than a minute behind the playhead
-  (8–256 MB, by its bit rate; never more than the cache's size with what is ahead), or far ahead after a seek back,
-  is let go every 5 s (`StreamCache.Trim`: off the map, `FSCTL_SET_ZERO_DATA` frees it): a 5-minute video watched
-  through held 30–37 MB on disk instead of all of it. Ocean 1.7.5–1.7.6 also fetched the start of the files in
+  {itemId, at} → the loaded byte runs and how many seconds are loaded beyond the playhead, which the seek bar draws
+  from it. Everything counts from the playhead's byte, read off the file's own index (`TimeIndex`, Core: an MP4 /
+  MOV's sample table, the video track's chunk offsets and times; a Matroska / WebM file's cues; at most 4096
+  points, interpolated between; read once through the cache, where the player has usually just put it, a few
+  pieces of 16 bytes to 64 KB and the table itself, and remembered for the last 8 videos). Other files, or one
+  without an index, use the average bit rate's line, and there the read-ahead follows where the player reads
+  (`PeerMedia` reports the bytes it sends the player). Up to 1.8.0 it always went from where the player read, with
+  its pace measured from that: the in-app player (MediaElement) reads in bursts, at first several times faster than
+  it plays, and later asks again for what it had read, so the band said a steady 10 s while 140 s were loaded, then
+  jumped to the end, and after a seek flickered every second between nothing and the whole bar (the measured pace
+  collapsed to nearly 0, which also shrank the read-ahead to 1 MB); and what lay a minute behind where the player
+  read, but ahead of the picture, was let go and fetched again. The missing blocks from the playhead to 30 s beyond
+  it (whatever its bytes there are: few for a still screen, many for a busy one; at least 2 MB, at most 128 MB and a
+  tenth of the cache; 8 MB when its length is unknown) are fetched as watching, the way a browser does
+  (`StreamCache.FollowAsync`): one request from the first missing byte, read only as far as 30 s beyond the
+  playhead, asked again before every 64 KB, so the bytes come at the video's own pace and the connection simply
+  waits at the mark; a seek ends it (another starts there), so does a pause of 20 s at the mark, or a block the
+  player fetched itself meanwhile (not read twice). The player's own requests wait up to 3 s for a block being read
+  ahead (`StreamCache.AheadMark`; not while the read-ahead waits at its mark: then nothing is marked as coming) and
+  otherwise fetch one block. A new video replaces the session, 15 s without a post, or
+  `POST /api/peers/{id}/buffer/close` from the player (closed, or another video), ends it, and the video leaves the
+  cache at once (`StreamCache.Forget`; still read by a download or a bridge: when that ends). The app skips the
+  0:00 the player says for a moment right after Play (not a seek to the start). Measured with the in-app player
+  over two test nodes, a 3-minute 4 Mbit/s MP4: loaded ahead 28–30 s in the first seconds, then as far as the
+  player itself read on (to the end by 37 s), steady through a pause, 50 s after a seek near the end and down
+  smoothly to the end, nothing fetched twice (14 MB read ahead; 96 MB before); a 60 s MP4 of 30 s still picture
+  and 30 s noise (0.3 MB, then 110 MB) held 28.7–29.0 s ahead in both halves. While it plays, what lies more than
+  a minute behind the playhead (8–256 MB) is let go every 5 s (`StreamCache.Trim`: off the map,
+  `FSCTL_SET_ZERO_DATA` frees it); what lies ahead stays (it is watched next), up to 80% of the cache, beyond which
+  what is furthest goes. Ocean 1.7.5–1.7.6 also fetched the start of the files in
   view while browsing (`X-Ocean-Purpose: prefetch`, still served after viewers, without a slot); that went: it
   fetched too much.)
   LRU eviction beyond the size in Settings (default 5 GB, 0 = off). It holds a video only while it is in use: what

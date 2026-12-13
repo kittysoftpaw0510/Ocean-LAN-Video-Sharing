@@ -327,17 +327,22 @@ public sealed class StreamCache
             {
                 var allowed = limit(p);
                 if (allowed < 0) break;                                   // a seek: elsewhere now
-                Interlocked.Exchange(ref mark.FetchingFrom, p);
-                Interlocked.Exchange(ref mark.FetchingTo, Math.Min(end, Math.Max(p, allowed)));
+                // the player fetched this block itself meanwhile (it reads ahead of the limit): what follows is
+                // found again from what is missing, not read a second time
+                if (p / BlockSize >= nextMark && entry.Has((int)(p / BlockSize))) break;
                 if (p > allowed)
                 {
-                    // far enough ahead: don't read (the sender waits), a moment at a time; a long pause lets it go
+                    // far enough ahead: don't read (the sender waits), a moment at a time; a long pause lets it go.
+                    // Nothing is marked as coming meanwhile: the player's own request mustn't wait for it.
+                    Interlocked.Exchange(ref mark.FetchingFrom, -1); Interlocked.Exchange(ref mark.FetchingTo, -1);
                     if (waitingSince == DateTime.MinValue) waitingSince = DateTime.UtcNow;
                     else if (DateTime.UtcNow - waitingSince > TimeSpan.FromSeconds(20)) break;
                     await Task.Delay(100, ct);
                     continue;
                 }
                 waitingSince = DateTime.MinValue;
+                Interlocked.Exchange(ref mark.FetchingFrom, p);
+                Interlocked.Exchange(ref mark.FetchingTo, Math.Min(end, allowed));
                 var want = (int)Math.Min(buf.Length, end - p + 1);
                 int r;
                 using (var stall = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -363,6 +368,21 @@ public sealed class StreamCache
             ArrayPool<byte>.Shared.Return(buf);
             Close(entry);
         }
+    }
+
+    /// <summary>
+    /// Bytes of a video (<paramref name="count"/> from <paramref name="offset"/>, fewer at its end), from the cache or
+    /// the owner (and kept): for reading its index. Null when they can't be had.
+    /// </summary>
+    public async Task<byte[]?> ReadAsync(string peerId, ItemDto item, long offset, int count, CancellationToken ct)
+    {
+        if (offset < 0 || offset >= item.Size || count <= 0) return Array.Empty<byte>();
+        var to = Math.Min(item.Size - 1, offset + count - 1);
+        using var ms = new MemoryStream((int)(to - offset + 1));
+        try { await CopyAsync(peerId, item, offset, to, ms, fill: true, download: false, ct); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _log.LogDebug("stream cache: reading {Item} at {Pos}: {Msg}", item.Name, offset, ex.Message); return null; }
+        return ms.Length == to - offset + 1 ? ms.ToArray() : null;
     }
 
     public async Task CopyAsync(string peerId, ItemDto item, long from, long to, Stream dest, bool fill, bool download, CancellationToken ct, bool ahead = false)

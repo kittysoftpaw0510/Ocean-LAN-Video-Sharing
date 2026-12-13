@@ -326,7 +326,7 @@ public sealed class BufferDto
     public long Size { get; set; }
     /// <summary>Byte runs [from, to] (inclusive), in order.</summary>
     public List<long[]> Ranges { get; set; } = new();
-    /// <summary>How far ahead of the playhead it is loaded (seconds, from its average bit rate).</summary>
+    /// <summary>How far beyond the playhead it is loaded (seconds; from the file's own index, else its average bit rate).</summary>
     public double AheadSeconds { get; set; }
     /// <summary>The whole file is on this PC.</summary>
     public bool Local { get; set; }
