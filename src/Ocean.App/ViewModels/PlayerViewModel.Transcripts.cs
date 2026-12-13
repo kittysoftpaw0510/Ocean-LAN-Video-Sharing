@@ -98,10 +98,10 @@ public partial class PlayerViewModel
         TranscriptLoading = true;
         try
         {
-            var bytes = await _main.Api.GetBytesAsync(_trackBase + track.N);
+            var bytes = await _main.Api.GetBytesAsync(_trackBase + track.N) ?? throw new IOException("not available");
             var (cues, lines) = await Task.Run(() =>
             {
-                var c = Transcripts.Parse(Encoding.UTF8.GetString(bytes ?? Array.Empty<byte>()), track.Name);
+                var c = Transcripts.Parse(Encoding.UTF8.GetString(bytes), track.Name);
                 return (c, c.Select(x => new TranscriptLineVm(x)).ToList());
             });
             if (load != _trackLoad) return; // another video, or another language, meanwhile
