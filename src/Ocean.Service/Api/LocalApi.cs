@@ -350,6 +350,22 @@ public static class LocalApi
         g.MapMethods("/peers/{peerId}/light/{itemId}", new[] { "GET", "POST" }, async (string peerId, string itemId, HttpContext ctx, PeerService peers) =>
             Results.Json(await peers.LightAsync(peerId, itemId, HttpMethods.IsPost(ctx.Request.Method), ctx.RequestAborted), Json.Options));
 
+        // a transcript of another PC's video: from beside my finished download of it, else from the owner (UTF-8 text)
+        g.MapGet("/peers/{peerId}/transcript/{itemId}/{n:int}", async (string peerId, string itemId, int n, HttpContext ctx, PeerService peers, DownloadManager downloads) =>
+        {
+            var item = peers.FindItem(peerId, itemId);
+            var t = item?.Transcripts?.FirstOrDefault(x => x.N == n);
+            if (item is null || t is null) return Results.NotFound();
+            var text = downloads.CompletedTranscript(peerId, itemId, item.Size, t);
+            if (text is null)
+            {
+                try { text = await peers.GetTranscriptAsync(peerId, itemId, n, ctx.RequestAborted); }
+                catch (PeerUnavailableException) { return Results.StatusCode(503); }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return Results.StatusCode(502); }
+            }
+            return text is null ? Results.NotFound() : Results.Text(text, "text/plain; charset=utf-8");
+        });
+
         g.MapMethods("/peers/{peerId}/stream/{itemId}/{name?}", new[] { "GET", "HEAD" }, (string peerId, string itemId, HttpContext ctx, PeerMedia media)
             => media.ServeAsync(ctx, peerId, itemId));
 
@@ -418,6 +434,14 @@ public static class LocalApi
             var dto = await ctx.Request.ReadFromJsonAsync<FolderOpDto>(Json.Options, ctx.RequestAborted);
             if (dto is null || string.IsNullOrWhiteSpace(dto.Path)) return Results.BadRequest();
             return catalog.DeleteFolder(id, dto.Path) ? Results.Ok() : Results.NotFound();
+        });
+
+        // a transcript of one of my own videos, read from beside it
+        g.MapGet("/shares/transcript/{itemId}/{n:int}", (string itemId, int n, CatalogService catalog) =>
+        {
+            if (!catalog.TryGetItem(itemId, out var share, out var item)) return Results.NotFound();
+            var text = catalog.ReadTranscript(share, item, n);
+            return text is null ? Results.NotFound() : Results.Text(text, "text/plain; charset=utf-8");
         });
 
         g.MapGet("/shares/thumb/{itemId}", async (string itemId, HttpContext ctx, ThumbnailService thumbs) =>

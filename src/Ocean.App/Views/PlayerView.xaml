@@ -38,6 +38,12 @@
             </StackPanel>
         </Grid>
 
+        <!-- the transcript's line being said (C): above the controls while they show, low on the picture when they hide -->
+        <Border x:Name="CaptionBox" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="40,0,40,40" Padding="14,5" CornerRadius="6"
+                Background="#B8000000" IsHitTestVisible="False" Visibility="{Binding ShowCaption, Converter={StaticResource BoolToVis}}">
+            <TextBlock x:Name="CaptionText" Text="{Binding Caption}" Foreground="White" FontSize="24" FontWeight="Medium" TextAlignment="Center" TextWrapping="Wrap"/>
+        </Border>
+
         <!-- error -->
         <Border Background="{StaticResource Overlay}" Visibility="{Binding Error, Converter={StaticResource NullToVis}}">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520">
@@ -223,6 +229,22 @@
                         </Button>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <!-- transcripts (subtitles, lyrics) beside the video: which one, captions on or off, the whole text -->
+                        <Button x:Name="CaptionsButton" Click="Captions_Click" Margin="0,0,8,0" Padding="9,4" ToolTip="{Binding TranscriptTip}" AutomationProperties.Name="Transcript"
+                                Visibility="{Binding HasTranscripts, Converter={StaticResource BoolToVis}}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource BtnGhost}">
+                                    <Setter Property="Foreground" Value="White"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CaptionsLit}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                            <Setter Property="Background" Value="{StaticResource AccentSoft}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <TextBlock Text="&#xE7F0;" Style="{StaticResource Icon}" FontSize="16" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
                         <!-- lighter copy / original -->
                         <Button Style="{StaticResource BtnGhost}" Padding="10,4" Margin="0,0,8,0" Command="{Binding ToggleVariantCommand}"
                                 Visibility="{Binding CanToggleVariant, Converter={StaticResource BoolToVis}}"
@@ -268,6 +290,84 @@
             </StackPanel>
         </Border>
     </Grid>
+
+    <!-- the whole transcript, beside the video (T): the line being said lit and kept in view; a click goes there -->
+    <Border x:Name="TranscriptHost" Grid.Column="1" Width="380" Background="{StaticResource Bg1}" BorderBrush="{StaticResource Border}" BorderThickness="1,0,0,0"
+            Visibility="{Binding TranscriptOpen, Converter={StaticResource BoolToVis}}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <DockPanel Margin="16,12,10,8">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="TrackButton" Style="{StaticResource BtnIcon}" Width="28" Height="28" FontSize="13" Content="&#xE774;" ToolTip="Another language"
+                            Click="Tracks_Click" AutomationProperties.Name="Choose the transcript" Visibility="Collapsed"/>
+                    <Button Style="{StaticResource BtnIcon}" Width="28" Height="28" FontSize="11" Content="&#xE711;" ToolTip="Hide the transcript (T)"
+                            Command="{Binding ToggleTranscriptCommand}" AutomationProperties.Name="Hide the transcript"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Transcript" Style="{StaticResource H2}"/>
+                    <TextBlock Text="{Binding TranscriptHeader}" Style="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+            <ListBox x:Name="TranscriptList" Grid.Row="1" ItemsSource="{Binding Lines}" Background="Transparent" BorderThickness="0" Padding="8,0,4,12"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                     PreviewMouseLeftButtonUp="TranscriptLine_Click" PreviewMouseWheel="TranscriptList_Scrolled">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Focusable" Value="False"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="8,6" Margin="0,1">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/></Trigger>
+                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoft}"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding Timed}" Value="False"><Setter Property="Cursor" Value="Arrow"/></DataTrigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Time}" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource TextDim}" Margin="0,2,10,0" MinWidth="38"
+                                       Visibility="{Binding Timed, Converter={StaticResource BoolToVis}}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="13.5">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter Property="Foreground" Value="{StaticResource Text}"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding Timed}" Value="False"><Setter Property="Foreground" Value="{StaticResource Text}"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <!-- loading, or why there's nothing -->
+            <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24" Visibility="{Binding TranscriptLoading, Converter={StaticResource BoolToVis}}">
+                <ProgressBar IsIndeterminate="True" Width="120" Height="3"/>
+            </StackPanel>
+            <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="24" Visibility="{Binding TranscriptError, Converter={StaticResource NullToVis}}">
+                <TextBlock Text="{Binding TranscriptError}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
+                <Button Content="Try again" HorizontalAlignment="Center" Margin="0,12,0,0" Command="{Binding RetryTranscriptCommand}"/>
+            </StackPanel>
+        </Grid>
+    </Border>
 
     <!-- the notes of this video, beside it (the video gets narrower, nothing is covered) -->
     <Border x:Name="NotesHost" Grid.Column="1" Width="380" BorderBrush="{StaticResource Border}" BorderThickness="1,0,0,0"

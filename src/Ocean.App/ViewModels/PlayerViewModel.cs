@@ -103,7 +103,7 @@ public partial class PlayerViewModel : ObservableObject
     public bool ShowInWindow => IsOpen && !IsPip;
     partial void OnIsOpenChanged(bool value)
     {
-        if (!value) { IsPip = false; _bufferTick?.Stop(); Buffered = Array.Empty<(double, double)>(); BufferText = ""; LetGo(); }
+        if (!value) { IsPip = false; _bufferTick?.Stop(); Buffered = Array.Empty<(double, double)>(); BufferText = ""; LetGo(); SetTracks(null, ""); }
         OnPropertyChanged(nameof(ShowInWindow));
     }
     partial void OnIsPipChanged(bool value) { if (value) IsFullscreen = false; OnPropertyChanged(nameof(ShowInWindow)); }
@@ -606,7 +606,7 @@ public partial class PlayerViewModel : ObservableObject
     }
 
     public string TimeText => $"{Core.Format.Duration(TimeSpan.FromSeconds(PositionSeconds))} / {Core.Format.Duration(TimeSpan.FromSeconds(DurationSeconds))}";
-    partial void OnPositionSecondsChanged(double value) => OnPropertyChanged(nameof(TimeText));
+    partial void OnPositionSecondsChanged(double value) { OnPropertyChanged(nameof(TimeText)); TickTranscript(value); }
     partial void OnDurationSecondsChanged(double value) => OnPropertyChanged(nameof(TimeText));
 
     /// <summary>Where the next video starts (seconds), applied once it has opened; 0 = from the beginning.</summary>
@@ -651,6 +651,7 @@ public partial class PlayerViewModel : ObservableObject
         PositionSeconds = 0;
         DurationSeconds = item.DurationMs / 1000.0;
         ClearLoop(); // A-B points belong to one video
+        SetTracks(item.Dto.Transcripts, $"/api/peers/{peer.Id}/transcript/{item.Id}/");
         Buffered = Array.Empty<(double, double)>(); BufferText = ""; _shownAt = -1;
         IsOpen = true;
         Generation++;
@@ -683,6 +684,7 @@ public partial class PlayerViewModel : ObservableObject
         PositionSeconds = 0;
         DurationSeconds = (item.Dto.DurationMs ?? 0) / 1000.0;
         ClearLoop();
+        SetTracks(item.Dto.Transcripts, $"/api/shares/transcript/{item.Id}/");
         IsOpen = true;
         Generation++;
     }

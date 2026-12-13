@@ -28,6 +28,17 @@ public sealed class ItemRecord
     public bool Probed { get; set; }
     /// <summary>video, audio, image, pdf, file (from its name).</summary>
     public string Kind => MediaKinds.KindOf(Name) ?? MediaKinds.Video;
+    /// <summary>Transcripts beside it under the same name (null when none; see <see cref="Transcripts"/>).</summary>
+    public List<TranscriptRecord>? Transcripts { get; set; }
+}
+
+/// <summary>A transcript file in the same folder as its video ("Talk.en.srt" beside "Talk.mp4").</summary>
+public sealed class TranscriptRecord
+{
+    public string Name { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public long Size { get; set; }
+    public DateTimeOffset ModifiedAt { get; set; }
 }
 
 public sealed class ShareIndex
@@ -356,6 +367,7 @@ public sealed class CatalogService : IDisposable
                 h = Fnv.Add(h, dto.Tags is null ? "" : string.Join('\u001f', dto.Tags));
                 h = Fnv.Add(h, dto.Up); h = Fnv.Add(h, dto.Down); h = Fnv.Add(h, dto.Finished); h = Fnv.Add(h, (long)Math.Round(dto.Score * 100));
                 h = Fnv.Add(h, dto.NoteCount);
+                if (dto.Transcripts is { } tr) foreach (var t in tr) { h = Fnv.Add(h, t.Name); h = Fnv.Add(h, t.Size); }
                 map[i.Id] = h;
             }
         return map;
@@ -599,6 +611,9 @@ public sealed class CatalogService : IDisposable
         dto.Tags = share.ItemTags.TryGetValue(i.Id, out var tags) && tags.Count > 0 ? tags : null;
         if (RatingLookup is { } rating) (dto.Up, dto.Down, dto.Finished, dto.Score) = rating(i.Id); else { dto.Up = dto.Down = dto.Finished = 0; dto.Score = 0; }
         dto.NoteCount = NoteCountLookup?.Invoke(i.Id) ?? 0;
+        dto.Transcripts = i.Transcripts is { Count: > 0 } ts
+            ? ts.Select((t, n) => new TranscriptDto { N = n, Name = t.Name, Tag = t.Tag, Label = Transcripts.Label(t.Tag, t.Name), Size = t.Size }).ToList()
+            : null;
         if (share.Overrides.TryGetValue(i.Id, out var ov) && ov.Mode is ItemAccessMode.Password or ItemAccessMode.Ask)
         {
             dto.Lock = new LockInfo { Id = ItemLock(i.Id), Mode = ov.Mode == ItemAccessMode.Password ? AccessMode.Password : AccessMode.Ask };
@@ -735,6 +750,7 @@ public sealed class CatalogService : IDisposable
     private bool IsInteresting(string shareId, string path)
     {
         if (Path.GetExtension(path).Length == 0) return true;
+        if (Transcripts.Is(path)) return true; // added, changed or gone beside a video
         if (MediaKinds.KindOf(path) is not { } kind) return false;
         if (kind == MediaKinds.Video) return true;
         var share = GetShare(shareId);
@@ -781,6 +797,16 @@ public sealed class CatalogService : IDisposable
         // what of the folders' files is shared (a file added on its own always is)
         var kinds = new HashSet<string>(MediaKinds.Normalize(def.Kinds));
         bool Wanted(string f) => MediaKinds.KindOf(f) is { } k && kinds.Contains(k);
+        // transcripts met on the way, by folder: given to the video or song of the same name afterwards
+        var transcripts = new Dictionary<string, List<FileInfo>>(StringComparer.OrdinalIgnoreCase);
+        void Note(string f)
+        {
+            if (!Transcripts.Is(f) || MediaKinds.IsJunk(f)) return;
+            var dir = Path.GetDirectoryName(f) ?? "";
+            if (!transcripts.TryGetValue(dir, out var list)) transcripts[dir] = list = new List<FileInfo>();
+            try { var fi = new FileInfo(f); if (fi.Exists && fi.Length is > 0 and <= Transcripts.MaxBytes) list.Add(fi); } catch { }
+        }
+        var media = new List<(ItemRecord Rec, string Full)>();
 
         for (var r = 0; r < def.Roots.Count; r++)
         {
@@ -791,6 +817,10 @@ public sealed class CatalogService : IDisposable
                 if (File.Exists(root))
                 {
                     files = MediaKinds.IsKnown(root) ? new[] { (root, "") } : Array.Empty<(string, string)>();
+                    // a file shared on its own: its transcripts are beside it all the same
+                    var dir = Path.GetDirectoryName(root);
+                    if (dir is not null && MediaKinds.KindOf(root) is MediaKinds.Video or MediaKinds.Audio)
+                        foreach (var t in Directory.EnumerateFiles(dir, Path.GetFileNameWithoutExtension(root) + "*")) Note(t);
                 }
                 else if (Directory.Exists(root))
                 {
@@ -802,7 +832,7 @@ public sealed class CatalogService : IDisposable
                         MaxRecursionDepth = 48,
                     };
                     files = Directory.EnumerateFiles(root, "*", opts)
-                        .Where(Wanted)
+                        .Where(f => { Note(f); return Wanted(f); })
                         .Select(f => (f, Path.GetRelativePath(root, f)));
                 }
                 else continue;
@@ -825,6 +855,7 @@ public sealed class CatalogService : IDisposable
                         existing.Probed = false; existing.DurationMs = null; existing.Width = null; existing.Height = null; existing.Pages = null;
                         updated++;
                     }
+                    media.Add((existing, full));
                 }
                 else
                 {
@@ -843,8 +874,41 @@ public sealed class CatalogService : IDisposable
                     rt.Items[id] = rec;
                     _itemShare[id] = def.Id;
                     added++;
+                    media.Add((rec, full));
                 }
             }
+        }
+
+        // each transcript to the video or song of its name in its folder (the longest name that fits: "Talk.Part 2.srt"
+        // is Part 2's, not Talk's)
+        var given = new Dictionary<string, List<TranscriptRecord>>();
+        foreach (var (dir, list) in transcripts)
+        {
+            var here = media.Where(m => m.Rec.Kind is MediaKinds.Video or MediaKinds.Audio
+                                        && string.Equals(Path.GetDirectoryName(m.Full), dir, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (here.Count == 0) continue;
+            foreach (var t in list)
+            {
+                ItemRecord? owner = null; string? tag = null;
+                foreach (var m in here)
+                {
+                    if (Transcripts.Tag(m.Rec.Name, t.Name) is not { } tg) continue;
+                    if (owner is null || Path.GetFileNameWithoutExtension(m.Rec.Name).Length > Path.GetFileNameWithoutExtension(owner.Name).Length) { owner = m.Rec; tag = tg; }
+                }
+                if (owner is null) continue;
+                if (!given.TryGetValue(owner.Id, out var mine)) given[owner.Id] = mine = new List<TranscriptRecord>();
+                if (mine.Any(x => string.Equals(x.Name, t.Name, StringComparison.OrdinalIgnoreCase))) continue;
+                mine.Add(new TranscriptRecord { Name = t.Name, Tag = tag!, Size = t.Length, ModifiedAt = new DateTimeOffset(t.LastWriteTimeUtc, TimeSpan.Zero) });
+            }
+        }
+        foreach (var (rec, _) in media)
+        {
+            var now2 = given.TryGetValue(rec.Id, out var l)
+                ? l.OrderBy(x => x.Tag.Length == 0 ? 0 : 1).ThenBy(x => x.Tag, StringComparer.OrdinalIgnoreCase).Take(Transcripts.MaxPerItem).ToList()
+                : null;
+            if (SameTranscripts(rec.Transcripts, now2)) continue;
+            rec.Transcripts = now2;
+            updated++;
         }
 
         var removed = 0;
@@ -861,6 +925,30 @@ public sealed class CatalogService : IDisposable
             def.Name, rt.Items.Count, added, updated, removed, sw.ElapsedMilliseconds);
         if (added + updated + removed > 0 || firstScan) Bump("scan");
         else _events.Publish("shareScan", new { shareId = def.Id, scanning = false });
+    }
+
+    private static bool SameTranscripts(List<TranscriptRecord>? a, List<TranscriptRecord>? b)
+    {
+        if ((a?.Count ?? 0) != (b?.Count ?? 0)) return false;
+        for (var i = 0; i < (a?.Count ?? 0); i++)
+            if (a![i].Name != b![i].Name || a[i].Size != b[i].Size || a[i].ModifiedAt != b[i].ModifiedAt || a[i].Tag != b[i].Tag) return false;
+        return true;
+    }
+
+    /// <summary>The text of an item's transcript number <paramref name="n"/>, read from beside it; null when it's gone.</summary>
+    public string? ReadTranscript(ShareDefinition share, ItemRecord item, int n)
+    {
+        if (item.Transcripts is not { } list || n < 0 || n >= list.Count) return null;
+        var dir = Path.GetDirectoryName(FullPath(share, item));
+        if (string.IsNullOrEmpty(dir)) return null;
+        try
+        {
+            var path = Path.Combine(dir, list[n].Name);
+            var fi = new FileInfo(path);
+            if (!fi.Exists || fi.Length > Transcripts.MaxBytes) return null;
+            return Transcripts.Decode(File.ReadAllBytes(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static string ItemId(string shareId, int root, string subPath)

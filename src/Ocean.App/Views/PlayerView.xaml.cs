@@ -69,13 +69,15 @@ public partial class PlayerView : UserControl
         PreviewKeyDown += OnKey;
         // The slider handles a click on its track itself (it jumps the thumb there), so listen to handled clicks too.
         Seek.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(Seek_MouseDown), handledEventsToo: true);
+        Root.SizeChanged += (_, _) => FitCaption();
+        BottomBar.SizeChanged += (_, _) => PlaceCaption();
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (_vm is not null) _vm.PropertyChanged -= Vm_PropertyChanged;
+        if (_vm is not null) { _vm.PropertyChanged -= Vm_PropertyChanged; _vm.CurrentLineChanged -= FollowLine; }
         _vm = e.NewValue as PlayerViewModel;
-        if (_vm is not null) _vm.PropertyChanged += Vm_PropertyChanged;
+        if (_vm is not null) { _vm.PropertyChanged += Vm_PropertyChanged; _vm.CurrentLineChanged += FollowLine; }
         HookNotes();
     }
 
@@ -108,8 +110,16 @@ public partial class PlayerView : UserControl
             case nameof(PlayerViewModel.LoopB):
             case nameof(PlayerViewModel.DurationSeconds):
                 UpdateLoopMarks();
-                // check the position more often while looping so the jump back happens right at B
-                _tick.Interval = TimeSpan.FromMilliseconds(_vm.LoopActive ? 100 : 250);
+                UpdateTickRate();
+                break;
+            case nameof(PlayerViewModel.HasTimedCues):
+                UpdateTickRate();
+                break;
+            case nameof(PlayerViewModel.Tracks):
+                TrackButton.Visibility = _vm.Tracks.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+                break;
+            case nameof(PlayerViewModel.TranscriptOpen):
+                if (_vm.TranscriptOpen) Dispatcher.BeginInvoke(() => { _readingSince = DateTime.MinValue; if (_vm?.Lines.FirstOrDefault(l => l.IsCurrent) is { } line) FollowLine(line); }, DispatcherPriority.Loaded);
                 break;
             case nameof(PlayerViewModel.Speed):
                 ApplySpeed();
@@ -175,6 +185,118 @@ public partial class PlayerView : UserControl
     {
         TopBar.Visibility = BottomBar.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
         Cursor = visible ? Cursors.Arrow : Cursors.None;
+        PlaceCaption();
+    }
+
+    /// <summary>Check the position more often while looping (the jump back right at B) or showing captions (on time).</summary>
+    private void UpdateTickRate()
+    {
+        if (_vm is null) return;
+        _tick.Interval = TimeSpan.FromMilliseconds(_vm.LoopActive || _vm.HasTimedCues ? 100 : 250);
+    }
+
+    // ---- transcripts -----------------------------------------------------------------
+
+    /// <summary>Captions as big as the picture allows: about a twentieth of its height, never tiny or huge.</summary>
+    private void FitCaption()
+    {
+        var h = Root.ActualHeight;
+        if (h <= 0) return;
+        CaptionText.FontSize = Math.Clamp(h / 22, 15, 44);
+        CaptionBox.MaxWidth = Math.Max(200, Root.ActualWidth * 0.86);
+        PlaceCaption();
+    }
+
+    /// <summary>Just above the controls while they show; low on the picture when they hide.</summary>
+    private void PlaceCaption()
+    {
+        var bottom = BottomBar.Visibility == Visibility.Visible ? BottomBar.ActualHeight + 4 : Math.Max(24, Root.ActualHeight * 0.06);
+        CaptionBox.Margin = new Thickness(40, 0, 40, bottom);
+    }
+
+    private void Captions_Click(object sender, RoutedEventArgs e) => ShowTrackMenu(CaptionsButton, PlacementMode.Top, withOff: true);
+    private void Tracks_Click(object sender, RoutedEventArgs e) => ShowTrackMenu(TrackButton, PlacementMode.Bottom, withOff: false);
+
+    /// <summary>The transcripts to choose from (the one shown ticked), Off, and the panel with the whole text.</summary>
+    private void ShowTrackMenu(FrameworkElement target, PlacementMode where, bool withOff)
+    {
+        if (_vm is null || _vm.Tracks.Count == 0) return;
+        var menu = new ContextMenu { PlacementTarget = target, Placement = where };
+        TextBlock Tick() => new() { Text = "\uE73E", Style = (Style)FindResource("Icon"), FontSize = 12, Foreground = (System.Windows.Media.Brush)FindResource("Accent") };
+        foreach (var t in _vm.Tracks)
+        {
+            var track = t;
+            var timed = Core.Media.Transcripts.IsTimed(track.Name);
+            var on = ReferenceEquals(track, _vm.Track) && (timed ? _vm.CaptionsOn || !withOff : true);
+            var item = new MenuItem
+            {
+                Header = timed ? track.Label : track.Label + "  (text only)",
+                Icon = on ? Tick() : null,
+                ToolTip = track.Name,
+            };
+            item.Click += (_, _) => { _vm.ChooseTrack(track); Focus(); };
+            menu.Items.Add(item);
+        }
+        if (withOff && _vm.Tracks.Any(t => Core.Media.Transcripts.IsTimed(t.Name)))
+        {
+            var off = new MenuItem { Header = "Off", Icon = !_vm.CaptionsLit ? Tick() : null, InputGestureText = "C" };
+            off.Click += (_, _) => { _vm.CaptionsOff(); Focus(); };
+            menu.Items.Add(off);
+        }
+        if (withOff)
+        {
+            menu.Items.Add(new Separator());
+            var panel = new MenuItem { Header = "Show the whole transcript", IsCheckable = true, IsChecked = _vm.TranscriptOpen, InputGestureText = "T" };
+            panel.Click += (_, _) => { _vm.ToggleTranscriptCommand.Execute(null); Focus(); };
+            menu.Items.Add(panel);
+        }
+        menu.IsOpen = true;
+    }
+
+    // the user scrolled the transcript a moment ago: reading there, so it isn't pulled back to the line being said
+    private DateTime _readingSince = DateTime.MinValue;
+    private ScrollViewer? _transcriptScroll;
+
+    private void TranscriptList_Scrolled(object sender, MouseWheelEventArgs e) => _readingSince = DateTime.UtcNow;
+
+    /// <summary>Keeps the line being said in the middle of the panel (unless the user is reading elsewhere).</summary>
+    private void FollowLine(TranscriptLineVm line)
+    {
+        if (_vm is not { TranscriptOpen: true } || !TranscriptList.IsVisible) return;
+        if (DateTime.UtcNow - _readingSince < TimeSpan.FromSeconds(6) || TranscriptList.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed) return;
+        var i = _vm.Lines is IList<TranscriptLineVm> list ? list.IndexOf(line) : -1;
+        if (i < 0) return;
+        _transcriptScroll ??= FindChild<ScrollViewer>(TranscriptList);
+        if (_transcriptScroll is { } sv && sv.CanContentScroll)
+            sv.ScrollToVerticalOffset(Math.Max(0, i - sv.ViewportHeight / 2 + 0.5)); // (offsets count lines here)
+        else TranscriptList.ScrollIntoView(line);
+    }
+
+    private static T? FindChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var c = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (c is T t) return t;
+            if (FindChild<T>(c) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// <summary>A line of the transcript clicked: the video goes there (and plays).</summary>
+    private void TranscriptLine_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm is null || e.OriginalSource is not DependencyObject d) return;
+        while (d is not null and not ListBoxItem) d = System.Windows.Media.VisualTreeHelper.GetParent(d);
+        if (d is not ListBoxItem { DataContext: TranscriptLineVm { Timed: true } line })
+        {
+            if (d is null) _readingSince = DateTime.UtcNow; // the scroll bar: reading elsewhere
+            return;
+        }
+        _readingSince = DateTime.MinValue;
+        SeekTo(line.Cue.Start);
+        if (!_vm.IsPlaying) TogglePlay();
+        Focus();
     }
 
     private void UpdatePosition()
@@ -705,6 +827,8 @@ public partial class PlayerView : UserControl
             case Key.F: _vm.ToggleFullscreenCommand.Execute(null); break;
             case Key.P: _vm.TogglePipCommand.Execute(null); break;
             case Key.N: _vm.ToggleNotesCommand.Execute(null); break;
+            case Key.C: ShowOsd(_vm.ToggleCaptions()); break;
+            case Key.T: _vm.ToggleTranscriptCommand.Execute(null); break;
             case Key.M: _vm.ToggleMuteCommand.Execute(null); break;
             default: return;
         }

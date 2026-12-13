@@ -363,6 +363,19 @@ public static class PeerApi
             catch (Exception ex) when (ex is IOException or OperationCanceledException) { }
         });
 
+        // a transcript of a video (its subtitles, a song's lyrics): the text of the file beside it, as UTF-8, under the video's own rule
+        g.MapGet("/transcript/{itemId}/{n:int}", (HttpContext ctx, string itemId, int n, CatalogService catalog, AccessService access, ConfigStore config) =>
+        {
+            if (config.Current.SharingPaused) return Results.StatusCode(503);
+            if (!catalog.TryGetItem(itemId, out var share, out var item)) return Results.NotFound();
+            var pc = PeerContext.Get(ctx);
+            if (!catalog.IsItemAccessible(share, item, access.Checker(pc.ClientId, pc.Grants))) return Locked(share, item);
+            var text = catalog.ReadTranscript(share, item, n);
+            if (text is null) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            return Results.Text(text, "text/plain; charset=utf-8");
+        });
+
         g.MapGet("/thumb/{itemId}", async (HttpContext ctx, string itemId, CatalogService catalog, AccessService access, ThumbnailService thumbs, ConfigStore config) =>
         {
             if (config.Current.SharingPaused) return Results.StatusCode(503);

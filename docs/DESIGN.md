@@ -292,6 +292,7 @@ and the requester polls `GET /p/access/{requestId}` every 2 s.
 | GET | `/p/access/{id}` | poll a pending request |
 | GET | `/p/thumb/{itemId}` | JPEG; 403 `{error:"locked", lock}` when not authorized |
 | GET/HEAD | `/p/stream/{itemId}` | `Accept-Ranges: bytes`; rate-limited through a global token bucket when an upload cap is set; `{itemId}@light` = the lighter copy |
+| GET | `/p/transcript/{itemId}/{n}` | a transcript of the video (see Transcripts) as UTF-8 text, under the video's own access rule |
 | GET/POST | `/p/light/{itemId}` | state of the lighter copy; POST asks for one ("I'm watching this") |
 | POST | `/p/cast/{id}/join`, `/beat`, `/leave`; GET `/state` | multicast: join (key + group), heartbeat with stats (returns the host's state), leave |
 | POST | `/p/screen/ask`, `/answer`, `/ready`, `/cancel` | screen sharing: "show me your screen" / "may I show you mine?" / "look at my screen", the answer, "I share now: watch here", taking a question back |
@@ -714,6 +715,31 @@ the number travels, as `ItemDto.NoteCount` in the catalog (a change bumps the ca
 - App: a panel beside the player (N, the 💬 button), or a window from a video's menu (one per video). Sorted Top
   (votes, a fresh note lifted a little), Newest or By moment; 30 at a time; long notes folded; read again every 20 s
   while shown.
+
+## Transcripts (`Ocean.Core.Media.Transcripts`, app: `PlayerViewModel.Transcripts`)
+
+Subtitles, captions and lyrics are files beside a video or song under its name: `Talk.srt`, `Talk.en.vtt`,
+`Talk.English.forced.ass`, `Song.lrc`, `Talk.txt` (formats: SubRip, WebVTT, SSA/ASS, SBV, LRC, plain text; 4 MB at
+most, 12 per video).
+
+- The owner's scan notes them while it walks the folders (whatever kinds the share shares) and gives each to the
+  video or song of its folder whose name it starts with, the longest such name winning (`Talk.Part 2.srt` is
+  `Talk.Part 2.mp4`'s). The watcher treats them as interesting, so one added or changed shows within seconds.
+- `ItemDto.Transcripts`: `{n, name, tag, label, size}` (null when none; an older Ocean neither sends nor reads it).
+  The tag is what the name adds ("en.forced"); the label is for people: a language from a code or a name ("en",
+  "eng", "pt-BR", "Deutsch"), flags (forced, SDH), else the words themselves; "Transcript" / "Lyrics" for no tag.
+- Text: the owner decodes the file (byte order mark, valid UTF-8, else its own ANSI code page, where the file was
+  most likely made) and sends UTF-8: `GET /p/transcript/{item}/{n}`. This PC's service:
+  `/api/peers/{peer}/transcript/{item}/{n}` (from beside a finished download first, so it works with the owner
+  away; else from the owner) and `/api/shares/transcript/{item}/{n}` for my own videos.
+- A finished download saves the video's transcripts beside it (`Talk (2).en.srt` beside `Talk (2).mp4`, UTF-8 with
+  a byte order mark), best effort, never failing the download.
+- App: the transcript is parsed on a worker thread (styling dropped; overlapping lines shown together; a lyric
+  lasts until the next, 10 s at most). The line being said shows over the picture (sized to it, above the controls
+  while they show); the panel beside the video (T, one panel at a time with the notes) lists every line, lights
+  the current one and keeps it in the middle unless the user scrolled in the last 6 s; a click plays from there.
+  The position is checked every 100 ms while timed lines are loaded. Captions on/off and the last language chosen
+  are kept in `%LocalAppData%\Ocean\transcripts.txt`.
 
 ## Search (`Ocean.Service.Social.NetSearch`)
 

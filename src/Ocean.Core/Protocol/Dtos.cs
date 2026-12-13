@@ -101,6 +101,22 @@ public class ItemDto
     /// <summary>Set by the browsing side: the same video (name + size) is in one of my own shares,
     /// e.g. the other PC downloaded it from me and shares it again. Never counted as new.</summary>
     public bool IsMine { get; set; }
+    /// <summary>Transcripts (subtitles, lyrics) kept beside it under the same name (null when none; older Ocean: never).</summary>
+    public List<TranscriptDto>? Transcripts { get; set; }
+}
+
+/// <summary>A transcript of a video or a song: a file beside it, "Talk.srt", "Talk.en.vtt" (see Media.Transcripts).</summary>
+public sealed class TranscriptDto
+{
+    /// <summary>Its place in the item's list: what /p/transcript/{itemId}/{n} asks for.</summary>
+    public int N { get; set; }
+    /// <summary>The file's name ("Talk.en.srt"): its format comes from it.</summary>
+    public string Name { get; set; } = "";
+    /// <summary>What its name adds to the video's: "en", "en.forced"; "" for none.</summary>
+    public string Tag { get; set; } = "";
+    /// <summary>For people: "English", "English (forced)", "Transcript".</summary>
+    public string Label { get; set; } = "";
+    public long Size { get; set; }
 }
 
 public sealed class AccessRequestDto

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Ocean.Core;
 using Ocean.Core.Crypto;
+using Ocean.Core.Media;
 using Ocean.Core.Protocol;
 using Ocean.Service.Discovery;
 using Ocean.Service.State;
@@ -829,6 +830,21 @@ public sealed class PeerService : IDisposable
             if (err?.Lock is not null) DropGrant(peerId, err.Lock.Id); // our token is stale: forget it
         }
         catch { }
+    }
+
+    /// <summary>The text of a transcript of another PC's video (its subtitles); null when it's gone or locked.</summary>
+    public async Task<string?> GetTranscriptAsync(string peerId, string itemId, int n, CancellationToken ct)
+    {
+        if (FindItem(peerId, itemId) is { Lock: not null, Unlocked: false }) return null;
+        var peer = OnlinePeer(peerId);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(20));
+        var req = _client.Build(peer, HttpMethod.Get, $"/p/transcript/{Uri.EscapeDataString(itemId)}/{n}", GrantsFor(peerId));
+        using var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        if (resp.StatusCode == HttpStatusCode.Forbidden) { await HandleLockedAsync(peerId, resp); return null; }
+        if (!resp.IsSuccessStatusCode) return null;
+        if (resp.Content.Headers.ContentLength > Transcripts.MaxBytes * 3) return null; // (as UTF-8 it can grow a little, never this much)
+        return await resp.Content.ReadAsStringAsync(cts.Token);
     }
 
     public Task<string?> GetThumbPathAsync(string peerId, string itemId, CancellationToken ct)

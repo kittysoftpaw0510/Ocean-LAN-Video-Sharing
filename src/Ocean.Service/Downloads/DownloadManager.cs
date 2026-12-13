@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using Ocean.Core;
+using Ocean.Core.Media;
 using Ocean.Core.Naming;
 using Ocean.Core.Protocol;
 using Ocean.Service.Peers;
@@ -388,6 +389,7 @@ public sealed class DownloadManager : BackgroundService
                 throw new IOException($"Transfer ended early ({Format.Bytes(job.Received)} of {Format.Bytes(job.Size)})");
             Finish(job, part);
             _cache.Forget(job.PeerId, job.ItemId); // the downloaded file replaces the cached bytes (and plays from disk)
+            await SaveTranscriptsAsync(job, item, token);
             _log.LogInformation("downloaded '{Name}' from {Peer} ({Size}) in {Sec:0.0}s", job.Name, job.PeerName, Format.Bytes(job.Size), sw.Elapsed.TotalSeconds);
         }
         catch (OperationCanceledException) when (serviceCt.IsCancellationRequested)
@@ -461,6 +463,48 @@ public sealed class DownloadManager : BackgroundService
             job.WindowStart = now; job.WindowBytes = 0;
         }
         if ((now - job.LastNotify) / (double)Stopwatch.Frequency >= 0.5) { job.LastNotify = now; Notify(job); }
+    }
+
+    /// <summary>
+    /// The video's transcripts saved beside the downloaded file under its name ("Talk (2).en.srt" beside "Talk (2).mp4"),
+    /// as UTF-8: any player finds them there, and Ocean shows them from there without the other PC. Never fails the
+    /// download (a transcript that doesn't come is just left out).
+    /// </summary>
+    private async Task SaveTranscriptsAsync(DownloadJob job, ItemDto? item, CancellationToken ct)
+    {
+        if (item?.Transcripts is not { Count: > 0 } list) return;
+        foreach (var t in list)
+        {
+            try
+            {
+                var path = TranscriptBeside(job.Destination, t);
+                if (File.Exists(path)) continue;
+                var text = await _peers.GetTranscriptAsync(job.PeerId, job.ItemId, t.N, ct);
+                if (text is null) continue;
+                await File.WriteAllTextAsync(path, text, new System.Text.UTF8Encoding(true), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _log.LogDebug(ex, "transcript {Name} of '{Item}' not saved", t.Name, job.Name);
+            }
+        }
+    }
+
+    /// <summary>Where a transcript of a downloaded video goes: beside it, under its name plus the transcript's tag.</summary>
+    private static string TranscriptBeside(string video, TranscriptDto t)
+        => Path.Combine(Path.GetDirectoryName(video) ?? "", Path.GetFileNameWithoutExtension(video) + (t.Tag.Length > 0 ? "." + t.Tag : "") + Path.GetExtension(t.Name));
+
+    /// <summary>A transcript of a finished download, read from beside it (works with the other PC away); null when not there.</summary>
+    public string? CompletedTranscript(string peerId, string itemId, long size, TranscriptDto t)
+    {
+        if (CompletedCopy(peerId, itemId, size) is not { } video) return null;
+        try
+        {
+            var path = TranscriptBeside(video, t);
+            var fi = new FileInfo(path);
+            return fi.Exists && fi.Length <= Transcripts.MaxBytes ? Transcripts.Decode(File.ReadAllBytes(path)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>The finished download of this video, if it is still on disk unchanged: played from there instead of the network.</summary>
