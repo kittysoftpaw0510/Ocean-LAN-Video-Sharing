@@ -318,6 +318,11 @@ public sealed class BufferAskDto
     public string ItemId { get; set; } = "";
     /// <summary>The playhead, in seconds.</summary>
     public double At { get; set; }
+    /// <summary>
+    /// Playing (true) or paused (false). Told by apps from 1.8.3: the player's own requests then fetch only as far
+    /// as the window beyond the playhead. Null (an older app): they are not held back.
+    /// </summary>
+    public bool? Playing { get; set; }
 }
 
 /// <summary>What of a video is loaded here (in the stream cache, or all of it when it is on this PC).</summary>

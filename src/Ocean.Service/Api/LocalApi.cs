@@ -88,7 +88,7 @@ public static class LocalApi
         g.MapPost("/peers/{peerId}/buffer", async (string peerId, HttpContext ctx, Ocean.Service.Peers.ReadAhead ahead) =>
         {
             var req = await ctx.Request.ReadFromJsonAsync<BufferAskDto>(Json.Options);
-            return req is null || req.ItemId.Length == 0 ? Results.BadRequest() : Results.Json(ahead.Touch(peerId, req.ItemId, req.At), Json.Options);
+            return req is null || req.ItemId.Length == 0 ? Results.BadRequest() : Results.Json(ahead.Touch(peerId, req.ItemId, req.At, req.Playing), Json.Options);
         });
         // the player closed it: reading ahead stops, the video leaves the cache
         g.MapPost("/peers/{peerId}/buffer/close", async (string peerId, HttpContext ctx, Ocean.Service.Peers.ReadAhead ahead) =>

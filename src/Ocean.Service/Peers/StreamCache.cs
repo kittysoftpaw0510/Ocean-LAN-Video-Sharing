@@ -282,13 +282,6 @@ public sealed class StreamCache
     // ------------------------------------------------------------------ reading
 
     /// <summary>
-    /// Writes bytes <paramref name="from"/>..<paramref name="to"/> (inclusive) of a video to <paramref name="dest"/>:
-    /// cached blocks from disk, the rest from the owner. With <paramref name="fill"/> the fetched blocks are kept.
-    /// Throws <see cref="PeerStatusException"/> when the owner refuses (nothing written to dest in that case if the
-    /// very first bytes had to come from it).
-    /// </summary>
-    /// <param name="ahead">The read-ahead itself (it doesn't wait for its own blocks).</param>
-    /// <summary>
     /// Reads a video ahead of its player the way a browser does: one request from <paramref name="from"/> on, read
     /// only as far as <paramref name="limit"/> allows (it is asked before every piece, with how far it got), so the
     /// bytes come at the video's own pace; at the limit it simply stops reading (the connection waits, the sender
@@ -385,7 +378,19 @@ public sealed class StreamCache
         return ms.Length == to - offset + 1 ? ms.ToArray() : null;
     }
 
-    public async Task CopyAsync(string peerId, ItemDto item, long from, long to, Stream dest, bool fill, bool download, CancellationToken ct, bool ahead = false)
+    /// <summary>
+    /// Writes bytes <paramref name="from"/>..<paramref name="to"/> (inclusive) of a video to <paramref name="dest"/>:
+    /// cached blocks from disk, the rest from the owner. With <paramref name="fill"/> the fetched blocks are kept.
+    /// Throws <see cref="PeerStatusException"/> when the owner refuses (nothing written to dest in that case if the
+    /// very first bytes had to come from it).
+    /// </summary>
+    /// <param name="ahead">The read-ahead itself (it doesn't wait for its own blocks).</param>
+    /// <param name="allow">
+    /// Asked before fetching what isn't here, with where that starts: how far may be fetched now (it may wait first).
+    /// The in-app player's requests are held to the window beyond the playhead with it (<see cref="ReadAhead.AllowAsync"/>).
+    /// </param>
+    public async Task CopyAsync(string peerId, ItemDto item, long from, long to, Stream dest, bool fill, bool download, CancellationToken ct, bool ahead = false,
+        Func<long, CancellationToken, Task<long>>? allow = null)
     {
         var size = item.Size;
         if (size <= 0 || from > to || to >= size) throw new ArgumentOutOfRangeException(nameof(from));
@@ -416,7 +421,15 @@ public sealed class StreamCache
                     continue;
                 }
 
-                // missing run: up to the next cached block (or the end of the request)
+                // missing run: fetched only as far as allowed (the player's within the window: it may wait here for
+                // the playhead to move on; meanwhile the block may have come)
+                var may = long.MaxValue;
+                if (allow is not null)
+                {
+                    may = await allow(pos, ct);
+                    if (entry is not null && entry.Has(b)) continue;
+                }
+                // up to the next cached block (or the end of the request)
                 var last = (int)(to / BlockSize);
                 var k = b;
                 while (k <= last && !(entry?.Has(k) ?? false)) k++;
@@ -446,6 +459,9 @@ public sealed class StreamCache
                     }
                     k = Math.Min(k, b + 1);
                 }
+                // (pos <= may: one block at least. Not held yet, e.g. before the app has told where the playhead is:
+                // one block at a time all the same, so it is asked again soon, not after the rest of the file)
+                if (allow is not null) k = may < long.MaxValue ? (int)Math.Min(k, may / BlockSize + 1) : Math.Min(k, b + 1);
                 var runEnd = Math.Min(to, (long)k * BlockSize - 1);
                 // when storing, fetch whole blocks so they can be marked complete
                 var keep = fill && entry is not null;

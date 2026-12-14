@@ -138,8 +138,16 @@ public sealed class PeerMedia
         try
         {
             var into = dest ?? res.Body;
-            if (played is not null) { played(from); into = new ReportingStream(into, from, played); }
-            await _cache.CopyAsync(peerId, item, from, to, into, fill, download, ctx.RequestAborted);
+            Func<long, CancellationToken, Task<long>>? allow = null;
+            if (played is not null)
+            {
+                played(from); into = new ReportingStream(into, from, played);
+                // (the player fetches only as far as the window beyond the playhead, as the read-ahead does)
+                var start = from;
+                var told = ctx.Request.Query["told"] == "1"; // (Ocean's own player, which tells where it is)
+                allow = (pos, ct) => _ahead.AllowAsync(peerId, item, start, pos, told, ct);
+            }
+            await _cache.CopyAsync(peerId, item, from, to, into, fill, download, ctx.RequestAborted, allow: allow);
         }
         catch (Exception ex) when (!res.HasStarted && ex is PeerStatusException or PeerUnavailableException or HttpRequestException)
         {

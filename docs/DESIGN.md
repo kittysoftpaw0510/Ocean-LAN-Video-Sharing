@@ -852,10 +852,31 @@ Downloads read through the stream cache (below), so whatever was already watched
   waits at the mark; a seek ends it (another starts there), so does a pause of 20 s at the mark, or a block the
   player fetched itself meanwhile (not read twice). The player's own requests wait up to 3 s for a block being read
   ahead (`StreamCache.AheadMark`; not while the read-ahead waits at its mark: then nothing is marked as coming) and
-  otherwise fetch one block. A new video replaces the session, 15 s without a post, or
+  otherwise fetch one block, **and nothing beyond the window either** (from 1.8.3, `ReadAhead.AllowAsync`, asked by
+  `StreamCache.CopyAsync` before fetching what isn't here): at 10:40 it is 10:40–11:10 that is loaded, at 10:45 up
+  to 11:15. A block past the window's end waits (the player with it, as a browser's does) until the playhead moves;
+  paused, it waits. Cached bytes are always served. A request that starts more than 2 MB beyond the window (a seek
+  the app hasn't told yet) has one window from there at once, one in the file's last 2 % (at most 16 MB: its index)
+  all of it. The app tells `playing` with the playhead (`BufferAskDto.Playing`; null from older apps: their player
+  isn't held) and posts at once after a seek; it opens its own player's URL with `told=1` (another PC's video, not a
+  multicast), and such a request that comes before the first post waits for it (5 s at most) instead of fetching:
+  external players and older apps carry no mark and aren't held. Should the player be stuck while playing (the
+  playhead still for 1.5 s since it moved or playing began, the player waiting at the window's end as long), the
+  window falls short of what it needs: with the file's index it reaches that much further until the next seek (sound
+  stored far from the picture); without it, that byte is taken as the playhead's, and the bytes a second took since
+  the last such place (or the start, at least the average) reckon the playhead's byte and the window from there until
+  the next seek (and the playhead's byte is never put beyond where the player reads). Without the hold the in-app
+  player (Windows Media Player underneath) pulled about 1 MB/s more than it played through its own requests, beside
+  the read-ahead: 156 s ahead after 40 s of a 3.5-minute MP4, the whole of a WMV in its first second. A new video
+  replaces the session, 15 s without a post, or
   `POST /api/peers/{id}/buffer/close` from the player (closed, or another video), ends it, and the video leaves the
   cache at once (`StreamCache.Forget`; still read by a download or a bridge: when that ends). The app skips the
-  0:00 the player says for a moment right after Play (not a seek to the start). Measured with the in-app player
+  0:00 the player says for a moment right after Play (not a seek to the start). Measured in 1.8.3 with a
+  MediaElement over two test nodes (`told=1`): a 3.5-minute 1.3 Mbit/s MP4 held 26–38 s ahead (the window plus up to
+  one 1 MB block, here 6 s), nothing fetched in a 12 s pause or after it, a seek to 2:20 played on within a second
+  with 27 s loaded there, a seek back fetched nothing (what was loaded stayed); a 3-minute WMV (no index Ocean reads)
+  of 90 s noise at 15.7 Mbit/s then 90 s still picture, its average 7.8 Mbit/s: one stall of about 2 s at 0:30 while
+  it learned the rate there, then 29–30 s ahead to the still half. Measured before, with the in-app player
   over two test nodes, a 3-minute 4 Mbit/s MP4: loaded ahead 28–30 s in the first seconds, then as far as the
   player itself read on (to the end by 37 s), steady through a pause, 50 s after a seek near the end and down
   smoothly to the end, nothing fetched twice (14 MB read ahead; 96 MB before); a 60 s MP4 of 30 s still picture

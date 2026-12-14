@@ -306,6 +306,15 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>"Loaded 1:52 ahead" (empty when nothing is read ahead).</summary>
     [ObservableProperty] private string _bufferText = "";
 
+    private bool _multicast;
+
+    /// <summary>
+    /// What the in-app player opens: <see cref="Url"/>, marked "told=1" when this app tells the service where its
+    /// playhead is (another PC's video, not a multicast). The service holds such a player's requests to the window
+    /// beyond the playhead, and before the first word of where it is, waits for it instead of fetching.
+    /// </summary>
+    public string? PlayerUrl => Url is { } u && !_multicast && StreamItemId() is not null ? u + (u.Contains('?') ? "&" : "?") + "told=1" : Url;
+
     /// <summary>The item id of the stream playing (another PC's video through this PC's service), or null.</summary>
     private string? StreamItemId()
     {
@@ -333,6 +342,10 @@ public partial class PlayerViewModel : ObservableObject
         _ = _main.Api.PostAsync($"/api/peers/{t.Peer}/buffer/close", new BufferAskDto { ItemId = t.Item }).ContinueWith(_ => { });
     }
 
+    /// <summary>The user jumped elsewhere in the video: the service hears of it now, not at the next tick (the
+    /// player's requests there wait for the window to move).</summary>
+    public void PlayheadJumped() => _ = TellBufferAsync();
+
     private async Task TellBufferAsync()
     {
         if (_bufferBusy) return;
@@ -345,7 +358,7 @@ public partial class PlayerViewModel : ObservableObject
             // right after Play the player says 0:00 for a moment: not a seek to the start (once; a real one stays there)
             if (PositionSeconds < 0.05 && _shownAt > 2 && !_zeroSkipped) { _zeroSkipped = true; return; }
             _zeroSkipped = false;
-            var b = await _main.Api.PostAsync<BufferDto>($"/api/peers/{peer.Id}/buffer", new BufferAskDto { ItemId = id, At = PositionSeconds });
+            var b = await _main.Api.PostAsync<BufferDto>($"/api/peers/{peer.Id}/buffer", new BufferAskDto { ItemId = id, At = PositionSeconds, Playing = IsPlaying });
             if (b is null || b.Size <= 0 || !ReferenceEquals(Peer, peer)) return;
             // from the playhead as far as it is loaded ahead (a video's bytes don't follow its time evenly: drawing
             // byte ranges on a time bar put them in the wrong places)
@@ -643,6 +656,7 @@ public partial class PlayerViewModel : ObservableObject
     {
         LeaveCastForNewVideo();
         Item = item; Peer = peer; Error = null;
+        _multicast = exactUrl;
         if (exactUrl) { EndLight(); Url = url; } // a multicast: the host decides which copy is sent
         else { BeginLight(item, peer, url); Url = UsingLight ? _lightUrl : url; }
         _playing = item; _playingPeer = peer; StartAt = Math.Max(0, startAt); _finishedReported = false;

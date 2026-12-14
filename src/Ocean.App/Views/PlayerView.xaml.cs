@@ -158,7 +158,7 @@ public partial class PlayerView : UserControl
             Media.Close();
             Media.Volume = _vm.Volume;
             Media.IsMuted = _vm.IsMuted;
-            Media.Source = new Uri(_vm.Url);
+            Media.Source = new Uri(_vm.PlayerUrl ?? _vm.Url);
             Media.Play();
             ApplySpeed();
             _vm.IsPlaying = true;
@@ -516,6 +516,7 @@ public partial class PlayerView : UserControl
         if (_vm.EndLoopIfOutside(seconds)) ShowOsd("Repeat off");
         _ended = false;
         _vm.PositionSeconds = seconds;
+        _vm.PlayheadJumped();
         if (!_syncing) _vm.ReportHost(seconds, _vm.IsPlaying, force: true);
         if (!_opened) { _queuedSeek = seconds; return; } // still opening: the player would ignore it now
         BeginSeek(seconds);
@@ -657,7 +658,7 @@ public partial class PlayerView : UserControl
             {
                 _vm.StartAt = _reopenAt.Value; _vm.QuietStart = true;
                 Media.Close();
-                Media.Source = new Uri(url);
+                Media.Source = new Uri(_vm.PlayerUrl ?? url);
                 Media.Play(); // also when it was paused: it pauses again once open, on the right frame
                 ApplySpeed();
                 _vm.IsPlaying = play;

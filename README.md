@@ -62,8 +62,9 @@ x64, nothing else to install) · [Build from source](#build) · [How it works](#
   and a colour per family, and its extension: DOCX, XLSX, ZIP…). Leftovers of other programs (half downloads,
   temporary and lock files, `Thumbs.db`) are never shared. Both Browse and *My shares* can show one kind alone
   in the folder shown and sort by *Type*. Ocean 1.6.4 and older are not told about these files.
-- **Loaded ahead while you watch**, as a browser does with a video on the web: about 30 s from where you are are
-  fetched ahead and topped up as it plays (also while paused); a seek loads from the new place. The seek bar shows
+- **Loaded ahead while you watch**, as a browser does with a video on the web: the 30 s from where you are are
+  fetched and topped up as it plays, and no more: at 10:40 it is up to 11:10, at 10:45 up to 11:15, and nothing is
+  fetched while paused. A seek loads from the new place. The seek bar shows
   what is loaded (light) beyond the playhead, steadily: for MP4, MOV, MKV and WebM it is measured with the
   video's own index, so a still part and a busy part both show the right length. The network can hiccup without
   the picture stopping. Nothing
