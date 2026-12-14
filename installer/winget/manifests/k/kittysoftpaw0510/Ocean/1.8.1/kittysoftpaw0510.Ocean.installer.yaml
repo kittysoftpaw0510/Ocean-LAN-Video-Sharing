@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+
+PackageIdentifier: kittysoftpaw0510.Ocean
+PackageVersion: 1.8.1
+InstallerType: inno
+Scope: machine
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+ElevationRequirement: elevatesSelf
+MinimumOSVersion: 10.0.17763.0
+ProductCode: '{9C2B6C1E-4C55-4E4B-9F0E-5E0C3F6A9A21}_is1'
+AppsAndFeaturesEntries:
+- DisplayName: Ocean
+  Publisher: Ocean
+  ProductCode: '{9C2B6C1E-4C55-4E4B-9F0E-5E0C3F6A9A21}_is1'
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/kittysoftpaw0510/ocean-lan-video-sharing/releases/download/v1.8.1/Ocean-Setup-1.8.1.exe
+  InstallerSha256: C0A04ABB3BD43C97C415B56873753068C0B5BEA1B37DF02C5CC7A6E7B361A66C
+ManifestType: installer
+ManifestVersion: 1.6.0

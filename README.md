@@ -1,7 +1,7 @@
 # Ocean: free, open-source LAN video sharing for Windows
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/kittysoftpaw0510/Ocean)](https://github.com/kittysoftpaw0510/Ocean/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/kittysoftpaw0510/ocean-lan-video-sharing)](https://github.com/kittysoftpaw0510/ocean-lan-video-sharing/releases/latest)
 ![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-informational)
 ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4)
 
@@ -13,7 +13,7 @@ Messenger), and every byte between them travels over mutually authenticated, end
 Use it as a self-hosted media server alternative for a home, office, classroom or LAN party: pick a folder,
 and everyone on the same network can browse it, stream it in the built-in player (or VLC) and download it.
 
-**[Download the latest installer](https://github.com/kittysoftpaw0510/Ocean/releases/latest)** (Windows 10/11,
+**[Download the latest installer](https://github.com/kittysoftpaw0510/ocean-lan-video-sharing/releases/latest)** (Windows 10/11,
 x64, nothing else to install) · [Build from source](#build) · [How it works](#how-it-works) · [License (MIT)](#license)
 
 ### At a glance
@@ -110,7 +110,7 @@ x64, nothing else to install) · [Build from source](#build) · [How it works](#
 
 ## Install (end users)
 
-Download **`Ocean-Setup-X.Y.Z.exe`** from the [latest release](https://github.com/kittysoftpaw0510/Ocean/releases/latest), run it and click through. Nothing else is needed: the .NET runtime is bundled.
+Download **`Ocean-Setup-X.Y.Z.exe`** from the [latest release](https://github.com/kittysoftpaw0510/ocean-lan-video-sharing/releases/latest), run it and click through. Nothing else is needed: the .NET runtime is bundled.
 The setup:
 
 - installs Ocean to `C:\Program Files\Ocean` with a Start menu shortcut (desktop shortcut optional);
@@ -122,7 +122,7 @@ The setup:
 - optionally opens Ocean in the tray at sign-in;
 - upgrades in place (run a newer setup over an older one; settings and shares are kept).
 
-**Updates.** Ocean looks at this project's [GitHub releases](https://github.com/kittysoftpaw0510/Ocean/releases)
+**Updates.** Ocean looks at this project's [GitHub releases](https://github.com/kittysoftpaw0510/ocean-lan-video-sharing/releases)
 every time it starts (trying again after 10 s, 1 min and 10 min while there is no connection) and then every 4 hours.
 Without internet it stays silent; only *Check for updates* says it couldn't reach GitHub. *Settings > App > Updates* picks how: **Auto-check** (default)
 tells you when a new version is out and downloads it when you click **Update now**; **Auto-update** also downloads

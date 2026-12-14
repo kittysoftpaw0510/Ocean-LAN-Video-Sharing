@@ -34,7 +34,11 @@ namespace Ocean.Service.Update;
 /// </summary>
 public sealed class Updater : BackgroundService
 {
-    public const string Repo = "kittysoftpaw0510/Ocean";
+    /// <summary>
+    /// The project on GitHub (renamed from kittysoftpaw0510/Ocean after 1.8.1: GitHub sends the old name on, so older
+    /// Oceans still find their updates).
+    /// </summary>
+    public const string Repo = "kittysoftpaw0510/ocean-lan-video-sharing";
     private static readonly TimeSpan Every = TimeSpan.FromHours(4);
     private static readonly TimeSpan AfterFailure = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan Look = TimeSpan.FromMinutes(5);
@@ -575,16 +579,27 @@ public sealed class Updater : BackgroundService
     /// </summary>
     private async Task<Release?> FromReleasePageAsync(CancellationToken ct)
     {
-        using var head = new HttpRequestMessage(HttpMethod.Head, $"https://github.com/{Repo}/releases/latest");
-        using var resp = await _noRedirect.SendAsync(head, ct);
-        var location = resp.Headers.Location?.ToString() ?? "";
-        if ((int)resp.StatusCode is < 300 or >= 400 || !location.Contains("/releases/tag/", StringComparison.Ordinal))
-            throw new HttpRequestException($"the release page answered {(int)resp.StatusCode}");
+        // (followed by hand to the tag: a renamed or moved project first redirects to its new address)
+        var page = $"https://github.com/{Repo}/releases/latest";
+        var location = "";
+        for (var hop = 0; hop < 4; hop++)
+        {
+            using var head = new HttpRequestMessage(HttpMethod.Head, page);
+            using var resp = await _noRedirect.SendAsync(head, ct);
+            var to = resp.Headers.Location is { } l ? (l.IsAbsoluteUri ? l : new Uri(new Uri(page), l)).ToString() : "";
+            if ((int)resp.StatusCode is < 300 or >= 400 || to.Length == 0)
+                throw new HttpRequestException($"the release page answered {(int)resp.StatusCode}");
+            if (to.Contains("/releases/tag/", StringComparison.Ordinal)) { location = to; break; }
+            page = to;
+        }
+        if (location.Length == 0) throw new HttpRequestException("the release page didn't lead to a release");
+        // (the installer lives under the project's address as the tag gives it)
+        var project = location[..location.IndexOf("/releases/tag/", StringComparison.Ordinal)];
         var tag = Uri.UnescapeDataString(location[(location.LastIndexOf('/') + 1)..]);
         var version = tag.TrimStart('v', 'V');
         if (!Version.TryParse(version, out _)) return null;
         var asset = $"Ocean-Setup-{version}.exe";
-        var assetUrl = $"https://github.com/{Repo}/releases/download/{Uri.EscapeDataString(tag)}/{asset}";
+        var assetUrl = $"{project}/releases/download/{Uri.EscapeDataString(tag)}/{asset}";
         using var probe = new HttpRequestMessage(HttpMethod.Head, assetUrl);
         using var assetResp = await _http.SendAsync(probe, ct);
         if (!assetResp.IsSuccessStatusCode) return null; // a release without the installer

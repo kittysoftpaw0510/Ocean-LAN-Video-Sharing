@@ -777,8 +777,9 @@ background download that fails stays silent (logged only, nothing in the status)
 it. After that, checks are due 4 h after the last one, 30 min after a failed one, by the wall clock: `update-state.json` keeps the time
 and the newest release seen, the service looks every 5 min whether a check is due, so sleep and restarts neither skip
 nor repeat checks, and a known newer version is announced right after a restart. The service asks
-`api.github.com/repos/kittysoftpaw0510/Ocean/releases/latest`; when the API refuses (60 requests an hour per internet
-address, shared by every PC behind one router) it reads `github.com/.../releases/latest`, which redirects to the tag,
+`api.github.com/repos/kittysoftpaw0510/ocean-lan-video-sharing/releases/latest`; when the API refuses (60 requests an hour per internet
+address, shared by every PC behind one router) it reads `github.com/.../releases/latest`, which redirects to the tag (followed by hand, up to 4 hops: the repository
+was renamed from `kittysoftpaw0510/Ocean` after 1.8.1, and GitHub first sends the old name to the new one),
 and takes the installer from its fixed address under `releases/download/vX.Y.Z/` (size from the download's headers).
 Every check is one line in the log. A newer `vX.Y.Z` with `Ocean-Setup-X.Y.Z.exe` is downloaded to `<data>\updates\`
 (`.part` then renamed; size must match, SHA-256 checked when the release has a `.sha256` asset). Only the newest

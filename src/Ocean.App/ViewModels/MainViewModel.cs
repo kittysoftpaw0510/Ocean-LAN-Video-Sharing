@@ -943,7 +943,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenReleaseNotes()
     {
-        var url = Update?.Url is { Length: > 0 } u ? u : "https://github.com/kittysoftpaw0510/Ocean/releases";
+        var url = Update?.Url is { Length: > 0 } u ? u : "https://github.com/kittysoftpaw0510/ocean-lan-video-sharing/releases";
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
     }
 
