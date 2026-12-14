@@ -28,7 +28,7 @@ public static class LocalApi
             var c = config.Current;
             return Results.Json(new NodeStatusDto
             {
-                NodeId = id.NodeId, NodeName = c.NodeName, UserName = c.UserName, Host = Environment.MachineName,
+                NodeId = id.NodeId, NodeName = c.NodeName, UserName = c.UserName, Host = Ocean.Core.OceanDefaults.MachineName,
                 Version = OceanDefaults.AppVersion, RealmSet = Realm.Normalize(c.Secret).Length > 0, SharingPaused = c.SharingPaused,
                 RunningAsService = host.RunningAsService, DataDir = OceanDefaults.DataDir, PeerPort = c.PeerPort, NewDays = c.NewDays,
                 CatalogVersion = catalog.Version, Avatar = avatar.Hash,
@@ -158,7 +158,7 @@ public static class LocalApi
             var write = await ctx.Request.ReadFromJsonAsync<NoteWriteDto>(Json.Options, ctx.RequestAborted);
             if (write is null) return Results.BadRequest();
             return await NoteCall(peerId, itemId, me, ctx, peers, HttpMethod.Post, "", write, () => catalog.TryGetItem(itemId, out _, out _)
-                ? notes.Add(itemId, me.NodeId, DisplayNames.Of(config.Current.UserName, config.Current.NodeName), Environment.MachineName, write, callerIsOwner: true, notifyOwner: false)
+                ? notes.Add(itemId, me.NodeId, DisplayNames.Of(config.Current.UserName, config.Current.NodeName), Ocean.Core.OceanDefaults.MachineName, write, callerIsOwner: true, notifyOwner: false)
                 : new NotesDto { Problem = "gone" });
         });
         g.MapPost("/notes/{peerId}/{itemId}/{noteId}/edit", async (string peerId, string itemId, string noteId, HttpContext ctx, PeerService peers, Social.Notes notes, NodeIdentity me) =>

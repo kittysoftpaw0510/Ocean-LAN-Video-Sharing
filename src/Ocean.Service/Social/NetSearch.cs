@@ -51,7 +51,7 @@ public sealed class NetSearch
         }
         var cfg = _config.Current;
         var me = DisplayNames.Of(cfg.UserName, cfg.NodeName);
-        var meKey = Fold(me + " " + cfg.NodeName + " " + Environment.MachineName + " me mine my");
+        var meKey = Fold(me + " " + cfg.NodeName + " " + Ocean.Core.OceanDefaults.MachineName + " me mine my");
         foreach (var share in cfg.Shares)
             foreach (var item in _catalog.LocalItems(share.Id))
             {

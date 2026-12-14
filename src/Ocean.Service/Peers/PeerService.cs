@@ -287,6 +287,10 @@ public sealed class PeerService : IDisposable
     public List<PeerDto> Peers() => _registry.Snapshot().Select(ToDto)
         .OrderByDescending(p => p.Online).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
+    /// <summary>The owner's catalog changes carry its picture (Ocean 1.8.2 on; before, only the whole catalog did).</summary>
+    private static bool SendsAvatarInDelta(string? appVersion)
+        => Version.TryParse(appVersion, out var v) && v >= new Version(1, 8, 2);
+
     public PeerDto ToDto(Peer p)
     {
         _catalogs.TryGetValue(p.Id, out var cat);
@@ -610,7 +614,10 @@ public sealed class PeerService : IDisposable
                 var changedItems = cat.Shares.Sum(s => s.Items.Count);
                 var deltaCast = cat.Cast; var deltaPlan = cat.CastPlan; var deltaScreen = cat.Screen; var deltaAvatar = cat.Avatar;
                 cat = MergeDelta(previous, cat);
-                cat.Cast = deltaCast; cat.CastPlan = deltaPlan; cat.Screen = deltaScreen; cat.Avatar = deltaAvatar;
+                cat.Cast = deltaCast; cat.CastPlan = deltaPlan; cat.Screen = deltaScreen;
+                // the owner's picture as it is now; an Ocean 1.8.0–1.8.1 leaves it out of a delta (no picture there
+                // doesn't mean it was removed): keep the one we have
+                cat.Avatar = deltaAvatar ?? (SendsAvatarInDelta(cat.AppVersion) ? null : previous.Avatar);
                 _log.LogDebug("catalog v{Version} from {Peer}: {Changed} changed, {Removed} removed since v{From}",
                     cat.Version, peer.Name, changedItems, cat.RemovedItems?.Count ?? 0, from);
                 cat.RemovedItems = null;

@@ -98,7 +98,7 @@ public sealed class PeerClient : IDisposable
         req.Headers.TryAddWithoutValidation("X-Ocean-Realm", Realm.Proof(cfg.Secret, _identity.NodeId, peer.Id));
         req.Headers.TryAddWithoutValidation("X-Ocean-Name", Ascii(cfg.NodeName));
         req.Headers.TryAddWithoutValidation("X-Ocean-User", Ascii(cfg.UserName));
-        req.Headers.TryAddWithoutValidation("X-Ocean-Host", Ascii(Environment.MachineName));
+        req.Headers.TryAddWithoutValidation("X-Ocean-Host", Ascii(Ocean.Core.OceanDefaults.MachineName));
         // which kinds of file this Ocean knows (an owner tells it only about those)
         if (KindsSaid is not null) req.Headers.TryAddWithoutValidation(PeerHeaders.Kinds, KindsSaid);
         if (grants is { Count: > 0 })

@@ -3,6 +3,12 @@ namespace Ocean.Core;
 /// <summary>Well-known constants and data locations shared by the service and the UI.</summary>
 public static class OceanDefaults
 {
+    /// <summary>
+    /// This PC's name as Ocean tells others: Windows' computer name. Test nodes run side by side on one PC can each
+    /// be given their own with OCEAN_TEST_HOST.
+    /// </summary>
+    public static string MachineName => Environment.GetEnvironmentVariable("OCEAN_TEST_HOST") is { Length: > 0 } h ? h : Environment.MachineName;
+
     public const int ProtocolVersion = 1;
     public const int LocalPort = 38470;      // loopback HTTP API consumed by the UI
     public const int PeerPort = 38471;       // LAN HTTPS (mutual TLS) API consumed by other nodes

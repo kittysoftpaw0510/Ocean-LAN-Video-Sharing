@@ -38,7 +38,7 @@ public sealed class ShareDefinition
 
 public sealed class ServiceConfig
 {
-    public string NodeName { get; set; } = Environment.MachineName;
+    public string NodeName { get; set; } = Ocean.Core.OceanDefaults.MachineName;
     public string UserName { get; set; } = DefaultUser();
     public string Secret { get; set; } = "";
     public int LocalPort { get; set; } = OceanDefaults.LocalPort;
@@ -76,7 +76,7 @@ public sealed class ServiceConfig
     {
         var u = Environment.UserName;
         return string.IsNullOrWhiteSpace(u) || u.EndsWith("$") || u.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase)
-            ? Environment.MachineName : u;
+            ? Ocean.Core.OceanDefaults.MachineName : u;
     }
 
     private static string DefaultDownloadDir()

@@ -91,6 +91,7 @@ public static class PeerApi
                     AppVersion = cat.AppVersion, Os = cat.Os,
                     Version = changes.Version, GeneratedAt = cat.GeneratedAt, DeltaFrom = baseVersion,
                     RemovedItems = changes.Removed.ToList(), Cast = cat.Cast, CastPlan = cat.CastPlan, Screen = cat.Screen,
+                    Avatar = cat.Avatar, // (1.8.0–1.8.1 left it out: a picture set later never reached the others)
                 };
                 foreach (var s in cat.Shares)
                     delta.Shares.Add(new ShareDto

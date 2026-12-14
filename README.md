@@ -16,6 +16,23 @@ and everyone on the same network can browse it, stream it in the built-in player
 **[Download the latest installer](https://github.com/kittysoftpaw0510/ocean-lan-video-sharing/releases/latest)** (Windows 10/11,
 x64, nothing else to install) · [Build from source](#build) · [How it works](#how-it-works) · [License (MIT)](#license)
 
+![Ocean browsing the videos another PC on the LAN shares](assets/screenshots/browse.png)
+
+<table>
+  <tr>
+    <td width="33%"><a href="assets/screenshots/player.png"><img src="assets/screenshots/player.png" alt="Streaming a shared video in Ocean's player, with subtitles and the transcript beside it"></a></td>
+    <td width="33%"><a href="assets/screenshots/home.png"><img src="assets/screenshots/home.png" alt="Ocean's home page: the PCs found on the network and their new videos"></a></td>
+    <td width="33%"><a href="assets/screenshots/settings.png"><img src="assets/screenshots/settings.png" alt="Ocean's settings: your name and picture, private group, upload limit"></a></td>
+  </tr>
+  <tr>
+    <td align="center">Stream with subtitles and transcript</td>
+    <td align="center">PCs on the network, found on their own</td>
+    <td align="center">Settings</td>
+  </tr>
+</table>
+
+<sub>Screenshots show demo PCs and generated test videos.</sub>
+
 ### At a glance
 
 - **Peer-to-peer video sharing over the LAN**: no media server to set up; PCs on the same Wi-Fi or Ethernet find
@@ -234,7 +251,8 @@ $env:OCEAN_LOCAL_PORT = 38480; $env:OCEAN_PEER_PORT = 38481
 ```
 
 `OCEAN_TEST_DEAF_TO` (comma-separated node id prefixes) makes a node ignore those nodes' beacons, as if they were on
-another network: handy for testing the "via" bridge on one PC.
+another network: handy for testing the "via" bridge on one PC. `OCEAN_TEST_HOST` gives a test node its own computer
+name instead of this PC's (the README screenshots use it, so no real name shows).
 
 ### ffmpeg
 

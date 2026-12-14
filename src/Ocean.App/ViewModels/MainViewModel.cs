@@ -171,6 +171,7 @@ public partial class MainViewModel : ObservableObject
     {
         Api = api;
         Thumbs = new ThumbCache(api);
+        Services.Avatars.Init(() => Api); // (1.8.0–1.8.1 left this out: no picture was ever fetched, only my own new one shown)
         SharesVm = new SharesViewModel(this);
         DownloadsVm = new DownloadsViewModel(this);
         SettingsVm = new SettingsViewModel(this);

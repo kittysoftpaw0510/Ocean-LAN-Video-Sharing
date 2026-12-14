@@ -627,7 +627,7 @@ public sealed class CatalogService : IDisposable
     {
         var cat = new CatalogDto
         {
-            NodeId = nodeId, NodeName = nodeName, UserName = userName, Host = Environment.MachineName,
+            NodeId = nodeId, NodeName = nodeName, UserName = userName, Host = Ocean.Core.OceanDefaults.MachineName,
             AppVersion = OceanDefaults.AppVersion, Os = Ocean.Service.State.SystemInfo.Windows,
             Version = Version, GeneratedAt = DateTimeOffset.UtcNow, Cast = CastLookup?.Invoke(), CastPlan = CastPlanLookup?.Invoke(),
             Screen = ScreenLookup?.Invoke(), Avatar = AvatarLookup?.Invoke(),

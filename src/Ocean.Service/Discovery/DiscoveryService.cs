@@ -366,7 +366,7 @@ public sealed class DiscoveryService : BackgroundService
             T = type,
             Name = cfg.NodeName,
             User = cfg.UserName,
-            Host = Environment.MachineName,
+            Host = Ocean.Core.OceanDefaults.MachineName,
             // OCEAN_TEST_ADVERTISE_PORT (developers only) announces a port nobody listens on, which looks exactly like
             // a PC whose firewall blocks incoming connections: used to test the reverse connection on one machine.
             Port = OceanDefaults.EnvPort("OCEAN_TEST_ADVERTISE_PORT", cfg.PeerPort),
