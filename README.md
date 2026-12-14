@@ -1,8 +1,35 @@
-# Ocean: LAN video sharing
+# Ocean: free, open-source LAN video sharing for Windows
 
-Ocean turns every Windows PC on a local network into a node that can share videos and watch what
-other nodes share. No server, no accounts, no cloud: nodes find each other automatically (like IP Messenger),
-and every byte between them travels over mutually authenticated, end-to-end encrypted TLS.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/kittysoftpaw0510/Ocean)](https://github.com/kittysoftpaw0510/Ocean/releases/latest)
+![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-informational)
+![.NET 8](https://img.shields.io/badge/.NET-8-512BD4)
+
+**Ocean is a free and open-source LAN video sharing tool.** Share videos (and music, pictures, PDFs and other
+files) between the PCs on your local network and stream them instantly, with no server, no accounts, no cloud
+and no internet needed. Every Windows PC running Ocean is a node: nodes find each other automatically (like IP
+Messenger), and every byte between them travels over mutually authenticated, end-to-end encrypted TLS.
+
+Use it as a self-hosted media server alternative for a home, office, classroom or LAN party: pick a folder,
+and everyone on the same network can browse it, stream it in the built-in player (or VLC) and download it.
+
+**[Download the latest installer](https://github.com/kittysoftpaw0510/Ocean/releases/latest)** (Windows 10/11,
+x64, nothing else to install) · [Build from source](#build) · [How it works](#how-it-works) · [License (MIT)](#license)
+
+### At a glance
+
+- **Peer-to-peer video sharing over the LAN**: no media server to set up; PCs on the same Wi-Fi or Ethernet find
+  each other on their own.
+- **Stream or download**: watch while it loads (seek anywhere), or download single videos, folders or everything,
+  resumable.
+- **Private and secure**: local network only, never over the internet; encrypted; per-share passwords or
+  approval; private circles with a shared secret.
+- **More than video**: music with covers, a picture viewer, a PDF viewer with search (OCR), subtitles and
+  transcripts beside a video, any other file to download.
+- **Watch together**: multicast one video to everyone at the same moment; screen sharing with pointing.
+- **Light**: a small background service and tray app; quiet on the network when idle, capped CPU use.
+
+## Features
 
 - **Share** a folder or a handful of files as a named group ("Family 2024", "Travel"). Sub-folders are kept:
   others browse the share as folders, and downloads recreate the same structure on disk.
@@ -83,7 +110,7 @@ and every byte between them travels over mutually authenticated, end-to-end encr
 
 ## Install (end users)
 
-Run **`Ocean-Setup-1.0.7.exe`** and click through. Nothing else is needed: the .NET runtime is bundled.
+Download **`Ocean-Setup-X.Y.Z.exe`** from the [latest release](https://github.com/kittysoftpaw0510/Ocean/releases/latest), run it and click through. Nothing else is needed: the .NET runtime is bundled.
 The setup:
 
 - installs Ocean to `C:\Program Files\Ocean` with a Start menu shortcut (desktop shortcut optional);
@@ -107,7 +134,7 @@ for updates*). Nothing is installed until you click: the installer then closes O
 Uninstall from *Settings > Apps* (or the Start menu). It removes the service, firewall rules and shortcuts and
 asks whether to also delete settings and caches (`%ProgramData%\Ocean`). Videos and downloads are never touched.
 
-Silent install for many PCs: `Ocean-Setup-1.0.7.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS="service,firewall,autostart"`.
+Silent install for many PCs: `Ocean-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS="service,firewall,autostart"`.
 
 ## Build
 
@@ -229,3 +256,8 @@ MKV, AVI with exotic codecs, etc. use *Open in external player*. Ocean finds VLC
   (at most one PC in between); that PC must be running Ocean and carries the traffic twice (in and out), unless it
   switched "Let other PCs reach each other through this PC" off.
 - File names are transported as UTF-8 and never placed in URLs; downloads sanitize names (reserved names, invalid characters, >200-char segments, long paths).
+
+## License
+
+Ocean is free and open-source software under the [MIT License](LICENSE): use it, change it and share it, also
+commercially, as long as the copyright notice stays with it.
