@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
 
 PackageIdentifier: kittysoftpaw0510.Ocean
-PackageVersion: 1.8.1
+PackageVersion: 1.8.2
 PackageLocale: en-US
 Publisher: Ocean
 PublisherUrl: https://github.com/kittysoftpaw0510
@@ -30,6 +30,6 @@ Tags:
 - video-player
 - screen-sharing
 - multicast
-ReleaseNotesUrl: https://github.com/kittysoftpaw0510/ocean-lan-video-sharing/releases/tag/v1.8.1
+ReleaseNotesUrl: https://github.com/kittysoftpaw0510/ocean-lan-video-sharing/releases/tag/v1.8.2
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
