@@ -11,6 +11,32 @@
             <TextBlock Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="14"
                        Text="Pick a node on the left to browse and watch what it shares. Add your own videos under My shares, and everyone on this network will see them."/>
 
+            <!-- a call is on: record it? (and, while it records, how to stop) -->
+            <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,28,0,0" BorderBrush="#FB7185" AutomationProperties.Name="Call"
+                    DataContext="{Binding DataContext.Calls, RelativeSource={RelativeSource AncestorType=Window}}"
+                    Visibility="{Binding Banner, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Left" Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <Ellipse Stroke="#FB7185" StrokeThickness="1.6"/>
+                        <Ellipse Width="8" Height="8" Fill="#FB7185"/>
+                    </Grid>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button Style="{StaticResource BtnPrimary}" Content="Record" Command="{Binding RecordCommand}" Background="#FB7185"
+                                Visibility="{Binding Recording, Converter={StaticResource InvBoolToVis}}"/>
+                        <Button Style="{StaticResource BtnGhost}" Content="Not now" Margin="6,0,0,0" Command="{Binding NotNowCommand}"
+                                Visibility="{Binding Recording, Converter={StaticResource InvBoolToVis}}"/>
+                        <Button Content="Stop" Command="{Binding StopCommand}" ToolTip="Stop and save it now; the call goes on"
+                                Visibility="{Binding Recording, Converter={StaticResource BoolToVis}}"/>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource H2}" TextWrapping="Wrap">
+                            <Run Text="{Binding BannerTitle, Mode=OneWay}"/><Run Text="{Binding Elapsed, Mode=OneWay}" Foreground="#FB7185"/>
+                        </TextBlock>
+                        <TextBlock Text="{Binding BannerHint}" Style="{StaticResource Dim}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <!-- a newer Ocean is downloaded -->
             <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,28,0,0" BorderBrush="{StaticResource Accent}" Visibility="{Binding UpdateBanner, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Update ready">
                 <DockPanel>

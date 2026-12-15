@@ -24,6 +24,8 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // the uninstaller: take Ocean's registration for Windows notifications away, nothing else
+        if (e.Args.Contains("--forget-notifications", StringComparer.OrdinalIgnoreCase)) { Services.Toasts.Forget(); Shutdown(); return; }
         AppLog.Start(e.Args);
         AppLog.Info("App", "networking: " + NetworkCompat.Describe());
         DispatcherUnhandledException += OnUnhandled;
@@ -60,6 +62,7 @@ public partial class App : Application
             return;
         }
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        Services.Toasts.Init(Dispatcher); // early: a click on a notification may be why Ocean was started
         _ = Task.Run(() =>
         {
             while (_showEvent.WaitOne()) Dispatcher.InvokeAsync(ShowWindow);
@@ -78,6 +81,8 @@ public partial class App : Application
             WireTray();
             await _vm.InitializeAsync(status);
             UpdateTray();
+            _vm.Calls.ShowRequested += ShowWindow;
+            _vm.Calls.Start();
             _vm.Peers.CollectionChanged += (_, _) => UpdateTray();
             _vm.PropertyChanged += (_, args) => { if (args.PropertyName is nameof(MainViewModel.TotalNew) or nameof(MainViewModel.SharingPaused) or nameof(MainViewModel.StatusText)) UpdateTray(); };
             if (!minimized) ShowWindow();
@@ -190,6 +195,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         AppLog.Info("App", $"exit (code {e.ApplicationExitCode})");
+        _vm?.Calls.Dispose();
         _tray?.Dispose();
         _instance?.Dispose();
         base.OnExit(e);

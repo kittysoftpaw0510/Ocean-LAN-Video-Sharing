@@ -146,6 +146,8 @@ public partial class MainViewModel : ObservableObject
     public ScreenViewModel Screen { get; }
     /// <summary>Screen recording (with the speaker and the microphone).</summary>
     public RecordViewModel Record { get; }
+    /// <summary>Calls (Zoom, Teams, Meet…): the offer to record one, and what happens to it when the call ends.</summary>
+    public CallsViewModel Calls { get; }
     public HomeViewModel Home { get; } = new();
     /// <summary>My multicast (null when none) and the one I'm watching (null when none).</summary>
     [ObservableProperty] private MyCastDto? _myCast;
@@ -181,6 +183,7 @@ public partial class MainViewModel : ObservableObject
         Player = new PlayerViewModel(this);
         Screen = new ScreenViewModel(api, this);
         Record = new RecordViewModel(this);
+        Calls = new CallsViewModel(this);
         // updates wait while a video plays: what was held back (a notice, an install) happens once it is closed
         Player.PropertyChanged += (_, e) =>
         {

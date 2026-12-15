@@ -36,7 +36,7 @@ public sealed partial class RecordViewModel : ObservableObject
     {
         _main = main;
         _loading = true;
-        Quality = _settings.Quality; Speaker = _settings.Speaker; Mic = _settings.Mic; Folder = _settings.FolderOrDefault; Countdown = _settings.Countdown;
+        Quality = _settings.Quality; Speaker = _settings.Speaker; Mic = _settings.Mic; Folder = _settings.FolderOrDefault; Countdown = _settings.Countdown; SuggestCalls = _settings.SuggestCalls;
         _loading = false;
         _tick.Tick += (_, _) => Refresh();
         RecordingEncoders.Warm(); // High's graphics card encoder is known before anyone records
@@ -51,6 +51,9 @@ public sealed partial class RecordViewModel : ObservableObject
     /// <summary>3-2-1 over the area before recording starts.</summary>
     [ObservableProperty] private bool _countdown = true;
     partial void OnCountdownChanged(bool value) => Save();
+    /// <summary>A call starts (Zoom, Teams, Meet…): offer to record it.</summary>
+    [ObservableProperty] private bool _suggestCalls = true;
+    partial void OnSuggestCallsChanged(bool value) => Save();
     public string QualityHint => RecordingQuality.Of(Quality).Hint;
     public bool IsSmall { get => Quality == RecordingQuality.Small; set { if (value) Quality = RecordingQuality.Small; } }
     public bool IsBalanced { get => Quality == RecordingQuality.Balanced; set { if (value) Quality = RecordingQuality.Balanced; } }
@@ -73,7 +76,7 @@ public sealed partial class RecordViewModel : ObservableObject
     private void Save()
     {
         if (_loading) return;
-        _settings.Quality = Quality; _settings.Speaker = Speaker; _settings.Mic = Mic; _settings.Countdown = Countdown;
+        _settings.Quality = Quality; _settings.Speaker = Speaker; _settings.Mic = Mic; _settings.Countdown = Countdown; _settings.SuggestCalls = SuggestCalls;
         _settings.Folder = IsDefaultFolder ? null : Folder;
         _settings.Save();
     }
@@ -158,6 +161,31 @@ public sealed partial class RecordViewModel : ObservableObject
     public bool CanRecordAgain => _settings.Last is not null;
 
     private bool _starting;
+    /// <summary>Recording, or about to (the picker, the countdown).</summary>
+    public bool Busy => IsRecording || _starting;
+
+    /// <summary>A call's recording, from the call's notification or banner: no picker, no countdown (the call is on).</summary>
+    public bool StartForCall(ScreenPick pick)
+    {
+        if (Busy) return false;
+        if (ScreenTools.Ffmpeg is null) { _main.Toast("Recording isn't available", "ffmpeg.exe is missing next to Ocean. Installing Ocean again puts it back.", "error"); return false; }
+        CheckDevices();
+        if (DiskWarning(out var warning)) _main.Toast("Little free space", warning, "warn");
+        Begin(pick);
+        return IsRecording;
+    }
+
+    /// <summary>The call ended: stop, and hand the finished file over instead of showing the saved card.</summary>
+    public void StopForCall(Action<RecordingResult> handover)
+    {
+        if (_rec is null || Saving) return;
+        _handover = handover;
+        Stop();
+    }
+    private Action<RecordingResult>? _handover;
+
+    /// <summary>The "recording saved" card (open, trim, share, show in the folder).</summary>
+    public void ShowSaved(RecordingResult r) => Ui.ShowSaved(r, "Recording saved");
 
     private async Task BeginAsync(ScreenPick pick)
     {
@@ -292,6 +320,8 @@ public sealed partial class RecordViewModel : ObservableObject
         _tick.Stop();
         IsRecording = false; Saving = false; Paused = false;
         Ui.HideRecordBar();
+        var handover = _handover; _handover = null;
+        if (handover is not null && !r.Discarded && r.Path is not null) { handover(r); return; }
         if (r.Discarded) { _main.Toast("Recording discarded", "Nothing was saved.", "info"); return; }
         if (r.Path is null)
         {

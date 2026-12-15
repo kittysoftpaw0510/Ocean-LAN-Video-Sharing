@@ -14,6 +14,8 @@ public sealed class RecordingSettings
     public string? Folder { get; set; }
     /// <summary>3-2-1 over the area before recording starts.</summary>
     public bool Countdown { get; set; } = true;
+    /// <summary>Offer to record a call when one starts (Zoom, Teams, Meet…).</summary>
+    public bool SuggestCalls { get; set; } = true;
     /// <summary>What was recorded last, for "Record the same again" (a screen or a part of one; a window only while it exists).</summary>
     public LastTarget? Last { get; set; }
 

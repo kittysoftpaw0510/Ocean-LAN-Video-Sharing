@@ -319,6 +319,18 @@
                                 </StackPanel>
                                 <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding Countdown}" AutomationProperties.Name="Count down before recording"/>
                             </Grid>
+                            <Border Style="{StaticResource Divider}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Offer to record calls" Style="{StaticResource RowTitle}"/>
+                                        <TextBlock Style="{StaticResource InfoTip}" ToolTip="Ocean sees a call by the calling app using your microphone (Zoom, Microsoft Teams, Webex, Slack, Discord, WhatsApp and others, or Meet, Zoom or Teams in a browser), the same thing Windows shows as the microphone icon in the taskbar. Ocean records the screen the call is on, with your PC's sound and your microphone, and stops when the call ends; then it asks whether to keep the recording, and keeps it after 5 seconds without an answer." AutomationProperties.HelpText="Ocean sees a call by the calling app using your microphone (Zoom, Microsoft Teams, Webex, Slack, Discord, WhatsApp and others, or Meet, Zoom or Teams in a browser), the same thing Windows shows as the microphone icon in the taskbar. Ocean records the screen the call is on, with your PC's sound and your microphone, and stops when the call ends; then it asks whether to keep the recording, and keeps it after 5 seconds without an answer."/>
+                                    </StackPanel>
+                                    <TextBlock Text="When a call starts in Zoom, Teams, Meet or another calling app, Ocean asks whether to record it. Nothing is recorded until you click Record." Style="{StaticResource RowHint}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding SuggestCalls}" AutomationProperties.Name="Offer to record calls"/>
+                            </Grid>
                         </StackPanel>
                     </Border>
 
