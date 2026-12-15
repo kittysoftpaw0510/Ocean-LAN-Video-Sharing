@@ -634,7 +634,8 @@ public sealed class PeerService : IDisposable
                 _events.Publish("peerScreen", new { peerId, peerName = DisplayNames.Of(cat.UserName, cat.NodeName), screen = cat.Screen });
             var itemCount = cat.Shares.Sum(s => s.ItemCount);
             var newCount = cat.Shares.Sum(s => s.Items.Count(i => i.IsNew));
-            _events.Publish("peerCatalog", new { peerId, version = cat.Version, newCount, itemCount });
+            // its picture too ("" for none), so a new one shows at once (the peer list was read before this arrived)
+            _events.Publish("peerCatalog", new { peerId, version = cat.Version, newCount, itemCount, avatar = cat.Avatar ?? "" });
 
             if (previous is not null && _config.Current.NotifyNewVideos)
             {

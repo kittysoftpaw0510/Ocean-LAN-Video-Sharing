@@ -503,6 +503,9 @@ public partial class MainViewModel : ObservableObject
                         p.CatalogLoaded = true;
                         RecountNew();
                     }
+                    // its picture as that catalog says ("" none; an older service leaves it out: the next list read has it)
+                    if (doc.RootElement.TryGetProperty("avatar", out var av) && av.ValueKind == JsonValueKind.String)
+                        Services.Avatars.Update(id, av.GetString() is { Length: > 0 } h ? h : null);
                     if (_browse.TryGetValue(id, out var b)) _ = b.LoadAsync(false);
                     ScheduleTopRefresh();
                     if (Page is SearchViewModel) SearchVm.ScheduleRefresh();
