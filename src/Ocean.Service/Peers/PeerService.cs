@@ -653,7 +653,8 @@ public sealed class PeerService : IDisposable
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             // Typical cause: the other PC's firewall lets our discovery packets out but blocks incoming connections.
-            _log.LogWarning("catalog fetch timed out for {Peer} at {Addresses} (firewall on that PC?)", peer.Name, string.Join(", ", peer.Candidates()));
+            if (peer.Bridged) _log.LogWarning("catalog fetch timed out for {Peer} through {Via} (no network path from here)", peer.Name, peer.Via);
+            else _log.LogWarning("catalog fetch timed out for {Peer} at {Addresses} (firewall on that PC?)", peer.Name, string.Join(", ", peer.Candidates()));
             return null;
         }
         catch (HttpRequestException ex)

@@ -54,6 +54,13 @@ public sealed class MeshService : BackgroundService
     public MeshService(PeerRegistry registry, PeerClient client, NodeIdentity identity, ConfigStore config, ViaForwarder forwarder, ILogger<MeshService> log)
     {
         _registry = registry; _client = client; _identity = identity; _config = config; _forwarder = forwarder; _log = log;
+        // a bridge said it no longer reaches a node: that route goes now, and the bridge is asked for its list at
+        // once (in full: it may have changed more), not when its next beacon says so
+        _client.BridgeLost += (bridgeId, nodeId) =>
+        {
+            _registry.DropBridge(bridgeId, nodeId);
+            _lastRev.TryRemove(bridgeId, out _); _askedNrev.TryRemove(bridgeId, out _); _lastAsk.TryRemove(bridgeId, out _);
+        };
         _registry.Changed += (p, change) =>
         {
             if (change is PeerChange.Offline or PeerChange.Removed)

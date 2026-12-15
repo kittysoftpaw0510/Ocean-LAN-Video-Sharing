@@ -37,6 +37,16 @@ public sealed class PeerClient : IDisposable
     /// <summary>The bridge a transfer is using, by node and path, so a video keeps its bridge while it plays.</summary>
     private readonly ConcurrentDictionary<string, (string Bridge, DateTimeOffset Used)> _sticky = new();
     private static readonly TimeSpan StickyFor = TimeSpan.FromMinutes(2);
+    /// <summary>When a bridge last passed a request on to a node: (node, bridge) → when. Those go first.</summary>
+    private readonly ConcurrentDictionary<(string Node, string Bridge), DateTimeOffset> _worked = new();
+    private static readonly TimeSpan WorkedFor = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// A bridge answered that it can't reach that node now (bridge id, node id): its list of the nodes it hears no
+    /// longer has it, though ours of its list still did (a quiet bridge says its list changed only with its next
+    /// beacon, minutes on). <see cref="Net.MeshService"/> drops that route and asks the bridge again at once.
+    /// </summary>
+    public event Action<string, string>? BridgeLost;
 
     public PeerClient(NodeIdentity identity, ConfigStore config, Net.RelayHub relay, PeerRegistry registry, ILogger<PeerClient> log)
     {
@@ -176,8 +186,10 @@ public sealed class PeerClient : IDisposable
         var key = peer.Id + "|" + (q < 0 ? path : path[..q]);
         foreach (var kv in _sticky) if (now - kv.Value.Used > StickyFor) _sticky.TryRemove(kv.Key, out _);
         foreach (var kv in _avoid) if (now > kv.Value) _avoid.TryRemove(kv.Key, out _);
+        foreach (var kv in _worked) if (now - kv.Value > WorkedFor) _worked.TryRemove(kv.Key, out _);
 
-        // least busy first, counting what we started ourselves lately (a bridge's own count lags a few seconds)
+        // one that passed requests on to it lately first (others may list it and yet not reach it: those lists can be
+        // minutes old), then the least busy, counting what we started ourselves lately (a bridge's own count lags)
         var mine = _sticky.Values.Where(v => now - v.Used < TimeSpan.FromSeconds(30)).GroupBy(v => v.Bridge).ToDictionary(g => g.Key, g => g.Count());
         var kind = Kind(path);
         // a bridge that failed a moment ago comes last, not never: with one bridge (often the only way) a single
@@ -185,7 +197,8 @@ public sealed class PeerClient : IDisposable
         // can't pass this kind of request at all, an older Ocean, stays out.)
         var able = peer.LiveBridges().Where(b => !_avoid.ContainsKey((peer.Id, b.Id + "|" + kind))).ToList();
         var bridges = able.Where(b => !_avoid.ContainsKey((peer.Id, b.Id)))
-            .OrderBy(b => b.Load + mine.GetValueOrDefault(b.Id)).ThenByDescending(b => b.Confirmed)
+            .OrderByDescending(b => _worked.ContainsKey((peer.Id, b.Id)))
+            .ThenBy(b => b.Load + mine.GetValueOrDefault(b.Id)).ThenByDescending(b => b.Confirmed)
             .Concat(able.Where(b => _avoid.ContainsKey((peer.Id, b.Id))).OrderBy(b => _avoid.TryGetValue((peer.Id, b.Id), out var until) ? until : now))
             .ToList();
         // (the bridge this kind of request used last goes first, unless it failed a moment ago: then it stays last)
@@ -221,6 +234,7 @@ public sealed class PeerClient : IDisposable
             catch (Exception ex) when (!ct.IsCancellationRequested && ex is TaskCanceledException or HttpRequestException)
             {
                 lastError = ex;
+                _worked.TryRemove((peer.Id, bridge.Id), out _);
                 Avoid(peer, bridge, TimeSpan.FromSeconds(30), ex.InnerException?.Message ?? ex.Message);
                 continue;
             }
@@ -229,7 +243,7 @@ public sealed class PeerClient : IDisposable
             // 400 and no body; Ocean's own 400 answers always carry one. That bridge simply can't help with this kind
             // of request: ask the next one.
             if (fault is null && resp.StatusCode == HttpStatusCode.BadRequest && resp.Content.Headers.ContentLength is null or 0) fault = "unsupported";
-            if (fault is null) return resp;
+            if (fault is null) { _worked[(peer.Id, bridge.Id)] = DateTimeOffset.UtcNow; return resp; }
             // the bridge's own failure (not the far node's answer): try the next one
             lastResponse?.Dispose();
             lastResponse = resp;
@@ -239,7 +253,9 @@ public sealed class PeerClient : IDisposable
                 _log.LogInformation("{Peer}: {Bridge} can't pass on {Kind} requests (an older Ocean); trying another bridge", peer.Name, bridge.Name, kind);
                 continue;
             }
+            _worked.TryRemove((peer.Id, bridge.Id), out _);
             Avoid(peer, bridge, fault switch { "busy" => TimeSpan.FromSeconds(15), "off" => TimeSpan.FromMinutes(10), _ => TimeSpan.FromSeconds(30) }, fault);
+            if (fault == "unreachable") BridgeLost?.Invoke(bridge.Id, peer.Id);
         }
         _sticky.TryRemove(key, out _);
         // every bridge failed: the last answer (e.g. "busy", which a download waits on) or the last error
