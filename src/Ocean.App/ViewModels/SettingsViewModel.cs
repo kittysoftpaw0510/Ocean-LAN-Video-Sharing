@@ -89,6 +89,12 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _updateText = "";
     [ObservableProperty] private bool _updateReady;
     [ObservableProperty] private bool _updateBusy;
+    /// <summary>The banner at the top of the page while a newer Ocean is out (or downloaded) and not installed.</summary>
+    [ObservableProperty] private bool _updateBanner;
+    [ObservableProperty] private string _bannerTitle = "";
+    [ObservableProperty] private string _bannerHint = "";
+    /// <summary>"Update now" (download, then install) or "Install now"; null while it downloads (no button).</summary>
+    [ObservableProperty] private string? _bannerAction;
 
     /// <summary>One line under the version, from the service's update status.</summary>
     public void RefreshUpdateText()
@@ -105,6 +111,18 @@ public partial class SettingsViewModel : ObservableObject
             u.Error.Length > 0 ? u.Error :
             u.CheckedAt is null ? (u.Mode == UpdateModes.Manual ? "Ocean doesn't check by itself (Manual)." : "Not checked yet.") :
             $"You have the latest version  ·  checked {Format.Ago(u.CheckedAt.Value)}";
+
+        UpdateBanner = u is { Available: true };
+        if (!UpdateBanner) return;
+        var size = u!.InstallerSize > 0 ? $" ({Format.Bytes(u.InstallerSize)})" : "";
+        BannerTitle = UpdateReady ? $"Ocean {u.Latest} is ready, install it now!"
+            : u.Downloading ? $"Downloading Ocean {u.Latest}…  {u.Progress:P0}"
+            : "A new version of Ocean is available, install it now!";
+        BannerHint = u.Downloading ? $"Ocean {u.Latest}{size}. You can keep using Ocean meanwhile."
+            : $"Ocean {u.Latest} is out; you have {u.Current}. "
+              + (UpdateReady ? "Installing takes about a minute" : $"Update now downloads it{size} and installs it")
+              + "; Ocean closes and opens again by itself." + (u.Error.Length > 0 ? "  " + u.Error : "");
+        BannerAction = UpdateReady ? "Install now" : u.Downloading ? null : "Update now";
     }
 
     [RelayCommand] private Task CheckForUpdates() => _main.CheckUpdatesAsync();

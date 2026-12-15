@@ -84,6 +84,8 @@ public partial class MainViewModel : ObservableObject
     public SearchViewModel SearchVm { get; }
     /// <summary>What the service knows about newer versions (null until asked).</summary>
     [ObservableProperty] private UpdateStatusDto? _update;
+    /// <summary>A newer Ocean is out (or downloaded) and not installed yet: the red dot on the Settings gear.</summary>
+    [ObservableProperty] private bool _updatePending;
     private string _updateDismissed = "";
     private string _updateAnnounced = "";
     private readonly System.ComponentModel.ICollectionView _peersView;
@@ -846,6 +848,7 @@ public partial class MainViewModel : ObservableObject
         Update = u;
         var ready = u.Ready && u.Available && u.InstallerPath is not null;
         var available = u.Available && !ready;
+        UpdatePending = u.Available; // "Later" hides the home banner, not this
         Home.UpdateBanner = (ready || available) && u.Latest != _updateDismissed;
         Home.UpdateBusy = u.Downloading;
         Home.UpdateAction = ready ? "Install now" : "Update now";
