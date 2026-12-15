@@ -40,6 +40,8 @@ public sealed class PeerClient : IDisposable
     /// <summary>When a bridge last passed a request on to a node: (node, bridge) → when. Those go first.</summary>
     private readonly ConcurrentDictionary<(string Node, string Bridge), DateTimeOffset> _worked = new();
     private static readonly TimeSpan WorkedFor = TimeSpan.FromMinutes(10);
+    /// <summary>How long a bridge may take to begin its answer while another bridge could still be asked.</summary>
+    private static readonly TimeSpan AnswerWithin = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// A bridge answered that it can't reach that node now (bridge id, node id): its list of the nodes it hears no
@@ -213,8 +215,10 @@ public sealed class PeerClient : IDisposable
         var signed = req.Headers.Contains(Via.OriginHeader) ? null : Via.Sign(_identity, peer.Id, req.Method.Method, path).ToList();
         Exception? lastError = null;
         HttpResponseMessage? lastResponse = null;
-        foreach (var bridge in bridges.Take(8))
+        var tries = bridges.Take(8).ToList();
+        for (var i = 0; i < tries.Count; i++)
         {
+            var bridge = tries[i];
             if (!_registry.TryGetOnline(bridge.Id, out var via) || via.Bridged) continue; // one PC in between at most
             var outer = Build(via, req.Method, Via.Prefix + peer.Id + path);
             // the far node sees the origin's names, grants and range; the bridge adds its own proof of the secret
@@ -229,13 +233,25 @@ public sealed class PeerClient : IDisposable
             _sticky[key] = (bridge.Id, DateTimeOffset.UtcNow);
             _log.LogDebug("{Peer}: {Path} via {Bridge} (load {Load})", peer.Name, key[65..], bridge.Name, bridge.Load + mine.GetValueOrDefault(bridge.Id));
 
+            // A bridge that doesn't begin to answer within AnswerWithin while another one could be asked: the next one.
+            // (An older Ocean that lost its own way to the PC still says it hears it, and holds the request 25 s for a
+            // reverse connection that never comes: longer than a catalog request waits.) Live streams and the last
+            // bridge wait as long as the caller does.
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            if (i < tries.Count - 1 && !Via.IsLive(path)) attempt.CancelAfter(AnswerWithin);
             HttpResponseMessage resp;
-            try { resp = await SendAsync(outer, option, ct); }
-            catch (Exception ex) when (!ct.IsCancellationRequested && ex is TaskCanceledException or HttpRequestException)
+            try
             {
-                lastError = ex;
+                resp = await SendAsync(outer, option, attempt.Token);
+                attempt.CancelAfter(Timeout.InfiniteTimeSpan); // answered: the body is read with the caller's own token
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is OperationCanceledException or HttpRequestException)
+            {
+                var slow = ex is OperationCanceledException && attempt.IsCancellationRequested;
+                var why = slow ? $"no answer within {AnswerWithin.TotalSeconds:0} s" : ex.InnerException?.Message ?? ex.Message;
+                lastError = slow ? new HttpRequestException(why, ex, HttpStatusCode.GatewayTimeout) : ex;
                 _worked.TryRemove((peer.Id, bridge.Id), out _);
-                Avoid(peer, bridge, TimeSpan.FromSeconds(30), ex.InnerException?.Message ?? ex.Message);
+                Avoid(peer, bridge, TimeSpan.FromSeconds(30), why);
                 continue;
             }
             var fault = resp.Headers.TryGetValues(Via.ErrorHeader, out var f) ? f.FirstOrDefault() : null;

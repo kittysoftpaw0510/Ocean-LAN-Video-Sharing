@@ -55,8 +55,20 @@ public sealed class Peer
     /// <summary>Its own beacons arrive: the direct route is what we go by.</summary>
     public bool HeardDirectly => DateTimeOffset.UtcNow - DirectSeen < Silence;
 
-    /// <summary>Reached only through other nodes.</summary>
-    public bool Bridged => !HeardDirectly && LiveBridges().Count > 0;
+    /// <summary>
+    /// No direct route: not heard directly, and reached through a live bridge or never heard on an address at all. Its
+    /// requests go through a bridge (or fail at once when none is live), it is never offered to others as one we hear,
+    /// and nothing is sent to it "directly". (Up to 1.8.4 a node known only from bridges whose bridges had all lapsed
+    /// counted as direct until it timed out: everything went to 255.255.255.255 and waited 25 s for a reverse connection
+    /// that never came, and other PCs were told we heard it, so their requests through us hung too.)
+    /// </summary>
+    public bool Bridged => !HeardDirectly && (NoAddress || LiveBridges().Count > 0);
+
+    /// <summary>Not heard directly and known through bridges, none of them live now: no way to it at the moment.</summary>
+    public bool NoRoute => !HeardDirectly && (NoAddress || !Bridges.IsEmpty) && LiveBridges().Count == 0;
+
+    /// <summary>Never heard on any address (known only from bridges' lists).</summary>
+    public bool NoAddress => Address.Equals(IPAddress.None) && Addresses.IsEmpty;
 
     /// <summary>Bridges confirmed recently, least busy first.</summary>
     public List<BridgeRoute> LiveBridges()
@@ -67,7 +79,7 @@ public sealed class Peer
     }
 
     /// <summary>Name of the bridge in use (for display); null for nodes heard directly.</summary>
-    public string? Via => Bridged ? LiveBridges()[0].Name : null;
+    public string? Via => Bridged ? LiveBridges().FirstOrDefault()?.Name : null;
 
     /// <summary>PCs between us and this node: 0 = heard directly, 1 = through a bridge (never more).</summary>
     public int Hops => Bridged ? 1 : 0;
@@ -241,6 +253,9 @@ public sealed class PeerRegistry
     /// </summary>
     public static readonly TimeSpan BridgeFresh = TimeSpan.FromSeconds(75);
 
+    /// <summary>A node with no direct route and no live bridge stays listed online this long after it was last confirmed.</summary>
+    public static readonly TimeSpan NoRouteGrace = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// <paramref name="via"/> reports that it hears <paramref name="n"/>: remember it as one way to reach that node.
     /// A node heard directly keeps its own data; otherwise the report updates it and brings it online.
@@ -327,7 +342,9 @@ public sealed class PeerRegistry
                 if (now - b.Confirmed > b.Fresh * 3) p.Bridges.TryRemove(b.Id, out _);
             // a bridged node is confirmed by its bridges' answers, not by its own beacons
             var live = !p.HeardDirectly ? p.LiveBridges() : new List<BridgeRoute>();
-            var quiet = live.Count > 0 ? live.Max(b => b.Fresh) + TimeSpan.FromSeconds(5) : p.Silence;
+            // (no live bridge left for a node we don't hear: it can't be reached, so it goes now, not after its own
+            // silence, which is 15 min for one that was heard directly once; one that talks to us stays, see Touch)
+            var quiet = live.Count > 0 ? live.Max(b => b.Fresh) + TimeSpan.FromSeconds(5) : p.NoRoute ? NoRouteGrace : p.Silence;
             if (p.Online && p.LastSeen < now - quiet) MarkOffline(p.Id);
             else if (!p.Online && (p.OfflineSince ?? p.LastSeen) < now - keepOffline) Remove(p.Id);
             else if (!p.Online && SuccessorOf(p) is { } successor)
