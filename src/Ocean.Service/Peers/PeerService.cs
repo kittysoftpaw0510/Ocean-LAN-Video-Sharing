@@ -190,6 +190,8 @@ public sealed class PeerService : IDisposable
         }
     }
 
+    private DateTimeOffset _versionTimesSaved = DateTimeOffset.UtcNow;
+
     private PeerLocalState State(string peerId) => _state.GetOrAdd(peerId, _ => new PeerLocalState());
 
     private static readonly System.Text.RegularExpressions.Regex VersionPattern = new(@"^(?:Ocean/)?(\d+\.\d+\.\d+)", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -204,8 +206,15 @@ public sealed class PeerService : IDisposable
         var m = VersionPattern.Match(versionOrUserAgent.Trim());
         if (!m.Success) return;
         var st = State(peerId);
-        st.VersionSeenAt = DateTimeOffset.UtcNow;
-        if (st.Version == m.Groups[1].Value) return;
+        var now = DateTimeOffset.UtcNow;
+        st.VersionSeenAt = now;
+        if (st.Version == m.Groups[1].Value)
+        {
+            // the times go to disk too, once an hour for all nodes (only a new version used to be saved: after a restart
+            // "seen" was days old although the version had been confirmed since)
+            if (now - _versionTimesSaved > TimeSpan.FromHours(1)) { _versionTimesSaved = now; Persist(); }
+            return;
+        }
         _log.LogInformation("{Peer} runs Ocean {Version}{Was}", _registry.TryGet(peerId, out var p) ? p.Name : NodeIdentity.ShortId(peerId),
             m.Groups[1].Value, st.Version is null ? "" : $" (was {st.Version})");
         st.Version = m.Groups[1].Value;
@@ -230,8 +239,13 @@ public sealed class PeerService : IDisposable
     {
         // Windows comes with its full list. A node that shares nothing is never asked for its list (its announcements
         // say there is nothing), so ask it here; also when an earlier try failed, at most every few minutes.
-        if (_registry.TryGetOnline(peerId, out _) && (!_catalogs.TryGetValue(peerId, out var cat) || cat.Os is null)
-            && ReportsWindows(peerId) != false && OsAskDue(peerId))
+        // Its Ocean version too, when what we know is old: a node reached through a bridge never tells its version by
+        // itself (its requests reach us as the bridge's), only its list does, and a list that hasn't changed comes back
+        // as "unchanged" with the version of long ago (updated last week: still shown as the old version).
+        var versionOld = !_state.TryGetValue(peerId, out var st) || st.VersionSeenAt is not { } seen || DateTimeOffset.UtcNow - seen > TimeSpan.FromHours(1);
+        if (_registry.TryGetOnline(peerId, out _)
+            && ((!_catalogs.TryGetValue(peerId, out var cat) || cat.Os is null) && ReportsWindows(peerId) != false || versionOld)
+            && OsAskDue(peerId))
         {
             try { await FetchCatalogAsync(peerId, ct, fullOnly: true); }
             catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogDebug(ex, "catalog for node info"); }

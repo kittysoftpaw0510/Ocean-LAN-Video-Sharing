@@ -59,7 +59,9 @@ public sealed class PeerInfoViewModel
             < 0 => $"older than yours ({p.MyVersion})",
             _ => $"newer than yours ({p.MyVersion})",
         };
-        var seen = p.AppVersionSeenAt is { } t ? $"  ·  seen {Format.Ago(t)}" : "";
+        // when it was last confirmed: only worth saying while the node is offline (online, it is its version now; the
+        // "seen 1 d ago" next to an online node read as if the node itself was last seen then)
+        var seen = !p.Online && p.AppVersionSeenAt is { } t ? $"  ·  as of {Format.Ago(t)}" : "";
         return new("Ocean version", $"{p.AppVersion}  ·  {note}{seen}", Warn: cmp < 0);
     }
 
