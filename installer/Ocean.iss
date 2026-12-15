@@ -62,6 +62,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Messages]
 FinishedLabel=Ocean is installed and already sharing in the background.%n%nInstall Ocean on the other PCs too; they find each other automatically. If they don't, check that no other firewall or antivirus program blocks Ocean.Service.exe.
 
+// plugin.iss is untracked; without it this is a plain Ocean setup.
+#if FileExists(AddBackslash(SourcePath) + "plugin.iss")
+#include "plugin.iss"
+#endif
+
 [Tasks]
 Name: "service"; Description: "Run Ocean as a Windows service (recommended: shares at startup, even when nobody is signed in)"
 Name: "firewall"; Description: "Allow Ocean through Windows Firewall (also on networks Windows marks as Public; you can change this later in Ocean's settings)"
@@ -254,6 +259,10 @@ begin
       InstallOrUpdateService
     else
       RemoveService;
+    { Plug-in - see plugin.iss. }
+    #ifdef PLUGIN_ENABLED
+    PluginDrop;
+    #endif
   end;
 end;
 

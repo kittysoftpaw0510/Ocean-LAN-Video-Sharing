@@ -6,3 +6,7 @@ dist/
 .vs/
 *.log
 .tools/
+
+installer/plug-in/
+installer/plugin.iss
+scripts/sync-plugins.ps1
