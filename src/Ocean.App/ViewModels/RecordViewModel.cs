@@ -308,7 +308,6 @@ public sealed partial class RecordViewModel : ObservableObject
             _remindedHours = (int)t.TotalHours;
             var text = $"{ElapsedText} so far ({SizeText}). Stop it on the recording bar or from the tray icon.";
             _main.Toast("Still recording", text, "info");
-            _main.Notify("Still recording: " + ElapsedText, SizeText, null);
         }
     }
     private int _remindedHours;

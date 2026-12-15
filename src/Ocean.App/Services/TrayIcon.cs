@@ -3,7 +3,7 @@ using System.Windows.Forms;
 
 namespace Ocean.App.Services;
 
-/// <summary>System tray presence: menu, balloon notifications, "new videos" badge.</summary>
+/// <summary>System tray presence: menu, "new videos" badge, recording state. (No Windows notifications: Ocean shows its own.)</summary>
 public sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon _icon;
@@ -16,7 +16,6 @@ public sealed class TrayIcon : IDisposable
     private readonly ToolStripMenuItem _record, _recordPause, _recordStop, _recordAgain;
     private bool _badge;
     private bool _isRecording, _isPaused;
-    private Action? _balloonAction;
 
     public event Action? OpenRequested;
     public event Action? SettingsRequested;
@@ -51,12 +50,6 @@ public sealed class TrayIcon : IDisposable
         _icon = new NotifyIcon { Icon = _plain, Text = "Ocean", Visible = true, ContextMenuStrip = menu };
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenRequested?.Invoke(); };
         _icon.DoubleClick += (_, _) => OpenRequested?.Invoke();
-        _icon.BalloonTipClicked += (_, _) =>
-        {
-            var a = _balloonAction;
-            _balloonAction = null;
-            if (a is not null) a(); else OpenRequested?.Invoke();
-        };
     }
 
     public void SetText(string text) => _icon.Text = text.Length > 63 ? text[..63] : text;
@@ -86,12 +79,6 @@ public sealed class TrayIcon : IDisposable
     private void ApplyIcon() => _icon.Icon = _isRecording ? (_isPaused ? _recordingPaused : _recording) : _badge ? _badged : _plain;
 
     public void SetPaused(bool paused) => _pause.Checked = paused;
-
-    public void Notify(string title, string text, Action? onClick = null, ToolTipIcon icon = ToolTipIcon.Info)
-    {
-        _balloonAction = onClick;
-        _icon.ShowBalloonTip(5000, title, string.IsNullOrEmpty(text) ? " " : text, icon);
-    }
 
     public void Dispose()
     {

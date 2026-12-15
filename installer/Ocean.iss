@@ -100,8 +100,6 @@ Filename: "{app}\Ocean.exe"; Description: "Open Ocean now"; Flags: postinstall n
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all program=""{app}\Ocean.Service.exe"""; Flags: runhidden; RunOnceId: "Firewall"
-; Ocean's registration for Windows notifications (the call recording's Record / Save / Delete buttons), per Windows user
-Filename: "{app}\Ocean.exe"; Parameters: "--forget-notifications"; Flags: runhidden; RunOnceId: "Notifications"
 
 [Code]
 const

@@ -772,12 +772,10 @@ public partial class SharesViewModel : ObservableObject
         {
             Services.AppLog.Info("Cast", $"scheduled multicast started: {dto.ItemName}");
             _main.Toast("Scheduled multicast started", $"“{dto.ItemName}” is live; every PC was told. Click to open the player and control it.", "success", OpenCastPlayerOrShare);
-            _main.Notify("Scheduled multicast started", dto.ItemName, OpenCastPlayerOrShare);
         }
         else if (dto.Error is { } err)
         {
             _main.Toast("Scheduled multicast didn't start", $"“{dto.ItemName}”: {err}", "warn");
-            _main.Notify("Scheduled multicast didn't start", $"{dto.ItemName}: {err}", null);
         }
     }
 

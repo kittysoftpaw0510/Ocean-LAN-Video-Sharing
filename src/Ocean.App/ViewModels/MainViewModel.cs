@@ -169,7 +169,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _realmSet;
 
     public event Action<PendingAccessVm>? AccessRequested;
-    public event Action<string, string, Action?>? TrayNotify;
 
     public MainViewModel(ApiClient api)
     {
@@ -527,7 +526,6 @@ public partial class MainViewModel : ObservableObject
                     var who = p?.Label ?? peerName;
                     var text = count == 1 ? names.FirstOrDefault() ?? "" : $"{count} new videos" + (names.Count > 0 ? ": " + string.Join(", ", names) + (count > names.Count ? "…" : "") : "");
                     Toast($"New from {who}", text, "info", () => SelectPeerById(id));
-                    TrayNotify?.Invoke($"New videos from {who}", text, () => SelectPeerById(id));
                     break;
                 }
                 case "access":
@@ -538,7 +536,6 @@ public partial class MainViewModel : ObservableObject
                     var vm = new PendingAccessVm(dto);
                     Pending.Add(vm);
                     AccessRequested?.Invoke(vm);
-                    TrayNotify?.Invoke("Access request", vm.Title, () => AccessRequested?.Invoke(vm));
                     break;
                 }
                 case "accessDecided":
@@ -557,7 +554,6 @@ public partial class MainViewModel : ObservableObject
                     var what = s.Count <= 1 ? $"“{s.Names.FirstOrDefault()}”" : $"{s.Count} files: " + string.Join(", ", s.Names) + (s.Count > s.Names.Count ? "…" : "");
                     var from = s.Shares.Count == 1 ? $" from {s.Shares[0]}" : "";
                     Toast($"{who} is downloading from you", what + from, "info", ShowDownloads);
-                    TrayNotify?.Invoke($"{who} is downloading from you", what + from, ShowDownloads); // (shown only while the window is closed to the tray)
                     break;
                 }
                 case "uploads":
@@ -644,7 +640,6 @@ public partial class MainViewModel : ObservableObject
                     void open() => OpenNotes("me", n.ItemId, n.ItemName, "You", SharesVm.NoteCountOf(n.ItemId), c => SharesVm.SetNoteCount(n.ItemId, c));
                     AppLog.Info("Notes", $"{n.AuthorName} left a note on {n.ItemName}");
                     Toast($"New note on “{n.ItemName}”", $"{n.AuthorName}{at}: {text}", "info", open);
-                    TrayNotify?.Invoke($"New note on “{n.ItemName}”", $"{n.AuthorName}: {text}", open); // shown only while the window is closed to the tray
                     break;
                 }
                 case "myScreen":
@@ -690,7 +685,6 @@ public partial class MainViewModel : ObservableObject
                     {
                         AppLog.Info("Screen", $"{p.Label} started sharing their screen with everyone ({screen!.Title})");
                         Toast("Screen shared", $"{p.Label} is sharing their screen with everyone. Click to watch.", "info", () => _ = Screen.WatchAsync(p.Id, screen.SessionId));
-                        TrayNotify?.Invoke("Screen shared", $"{p.Label} is sharing their screen", () => _ = Screen.WatchAsync(p.Id, screen.SessionId));
                     }
                     break;
                 }
@@ -719,13 +713,11 @@ public partial class MainViewModel : ObservableObject
                     {
                         AppLog.Info("Cast", $"{p.Label} scheduled a multicast of {plan!.ItemName} at {Format.ClockTime(plan.At)}");
                         Toast($"Multicast at {Format.ClockTime(plan.At)}", $"{p.Label} will multicast “{plan.ItemName}” {Format.Until(plan.At)}. You'll get a notice when it starts.", "info", () => SelectPeerById(id));
-                        TrayNotify?.Invoke($"Multicast at {Format.ClockTime(plan.At)}", $"{p.Label}: {plan.ItemName}", () => SelectPeerById(id));
                     }
                     if (castStarted && p is not null && _initialPeersLoaded)
                     {
                         AppLog.Info("Cast", $"{p.Label} started multicasting {cast.ItemName}");
                         Toast("Multicast started", $"{p.Label} is multicasting “{cast.ItemName}”. Click to join and watch together.", "info", () => _ = JoinCastAsync(p, cast));
-                        TrayNotify?.Invoke("Multicast started", $"{p.Label}: {cast.ItemName}", () => _ = JoinCastAsync(p, cast));
                     }
                     break;
                 }
@@ -875,7 +867,6 @@ public partial class MainViewModel : ObservableObject
                 ? ("Update ready", $"Ocean {u.Latest} is downloaded. Install it from the home page or Settings.")
                 : ("Update available", $"Ocean {u.Latest} is out (you have {u.Current}). Click Update now on the home page.");
             if (_initialPeersLoaded) Toast(title, text, "info", ShowHome);
-            TrayNotify?.Invoke(title, text, ShowHome); // shown only while the window is closed to the tray
         }
 
         if (_installWhenReady && ready && Player.IsOpen)
@@ -1199,7 +1190,6 @@ public partial class MainViewModel : ObservableObject
         AppLog.Info("Cast", $"multicast of {name} goes on without the player");
         if (!notify) return;
         Toast("Multicast goes on", $"“{name}” keeps playing for everyone without your player. Take it back or stop it in My shares.", "info", ShowShares);
-        TrayNotify?.Invoke("Multicast goes on", $"“{name}” keeps playing for everyone. Open Ocean to stop it.", ShowShares);
     }
 
     /// <summary>Open the player on the video I'm multicasting and drive it again from where it is now.</summary>
@@ -1495,8 +1485,6 @@ public partial class MainViewModel : ObservableObject
 
     // ------------------------------------------------------------------ toasts
 
-    /// <summary>A Windows notification from the tray (seen also when the window is hidden).</summary>
-    public void Notify(string title, string text, Action? onClick) => TrayNotify?.Invoke(title, text, onClick);
 
     public void Toast(string title, string message, string kind = "info", Action? onClick = null)
     {

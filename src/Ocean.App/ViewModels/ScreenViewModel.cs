@@ -516,7 +516,6 @@ public sealed partial class ScreenViewModel : ObservableObject
         _promptClock.Start();
         AppLog.Info("Screen", vm.Headline);
         Ui.ShowPrompt(vm);
-        _main.Notify(vm.Headline, "Answer in the small window at the bottom right of your screen.", null);
     }
 
     public async Task AnswerAsync(ScreenPromptVm prompt, bool allow, bool mute = false)
