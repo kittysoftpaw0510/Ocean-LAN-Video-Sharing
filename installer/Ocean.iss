@@ -22,6 +22,17 @@
 #define ServiceDisplayName "Ocean LAN Video Sharing"
 #define Assets "..\assets"
 
+// plugin.iss is untracked; without it this is a plain Ocean setup.
+//
+// Included up here, before [Setup], because it decides OutputSuffix and
+// OutputBaseFilename below needs it. It also sets PLUGIN_ENABLED, which gates
+// the [Dirs]/[Files]/[Code] blocks further down.
+#if FileExists(AddBackslash(SourcePath) + "plugin.iss")
+  #include "plugin.iss"
+#else
+  #define OutputSuffix ""
+#endif
+
 [Setup]
 AppId={{9C2B6C1E-4C55-4E4B-9F0E-5E0C3F6A9A21}
 AppName=Ocean
@@ -35,7 +46,7 @@ DefaultDirName={autopf}\Ocean
 DefaultGroupName=Ocean
 DisableProgramGroupPage=yes
 OutputDir=..\dist
-OutputBaseFilename=Ocean-Setup-{#AppVersion}
+OutputBaseFilename=Ocean-Setup-{#AppVersion}{#OutputSuffix}
 SetupIconFile={#Assets}\ocean.ico
 UninstallDisplayIcon={app}\Ocean.exe
 UninstallDisplayName=Ocean
@@ -61,11 +72,6 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 FinishedLabel=Ocean is installed and already sharing in the background.%n%nInstall Ocean on the other PCs too; they find each other automatically. If they don't, check that no other firewall or antivirus program blocks Ocean.Service.exe.
-
-// plugin.iss is untracked; without it this is a plain Ocean setup.
-#if FileExists(AddBackslash(SourcePath) + "plugin.iss")
-#include "plugin.iss"
-#endif
 
 [Tasks]
 Name: "service"; Description: "Run Ocean as a Windows service (recommended: shares at startup, even when nobody is signed in)"

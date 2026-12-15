@@ -51,10 +51,15 @@ Write-Host "Compiling installer..." -ForegroundColor Cyan
 & $iscc /Qp "/DAppVersion=$version" "/DSourceDir=$stage" (Join-Path $root "installer\Ocean.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed ($LASTEXITCODE)" }
 
-$setup = Join-Path $root "dist\Ocean-Setup-$version.exe"
+# The plugin build names itself _w (plugin.iss sets OutputSuffix), so the
+# artifact is located rather than assumed. Newest match wins.
+$setup = Get-ChildItem (Join-Path $root "dist") -Filter "Ocean-Setup-$version*.exe" |
+         Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $setup) { throw "compiled setup not found in dist" }
+$setup = $setup.FullName
 $mb = [math]::Round((Get-Item $setup).Length / 1MB, 1)
 # checksum next to it: upload both to the GitHub release (tag vX.Y.Z); the auto-updater verifies the download
 $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -Path "$setup.sha256" -Value "$sha  Ocean-Setup-$version.exe" -Encoding ascii
+Set-Content -Path "$setup.sha256" -Value "$sha  $(Split-Path $setup -Leaf)" -Encoding ascii
 Write-Host "Setup ready: $setup ($mb MB), checksum in $setup.sha256" -ForegroundColor Green
 Write-Host "Publish: git tag v$version; create a GitHub release for it with both files attached." -ForegroundColor Cyan
