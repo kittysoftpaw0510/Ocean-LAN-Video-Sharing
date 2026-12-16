@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
+using NAudio.CoreAudioApi;
+using NAudio.CoreAudioApi.Interfaces;
 
 namespace Ocean.App.Services;
 
@@ -26,17 +28,25 @@ public sealed class CallInfo
 
 /// <summary>
 /// Notices calls: Zoom, Teams, Webex, Slack, Discord and other calling apps, and calls in a browser (Meet, Zoom or Teams
-/// on the web). Windows records which programs use the microphone, for the privacy icon in the taskbar
-/// (HKCU\...\CapabilityAccessManager\ConsentStore\microphone: per program, when it took the microphone and 0 for "when it
-/// let go" while it still has it), for every recording device, virtual ones (VB-Cable, Voicemeeter) included. A known
-/// calling app holding the microphone for <see cref="StartAfter"/> is a call; letting go of it for <see cref="EndAfter"/>
-/// ends it. Windows says when that key changes, so nothing is polled while nothing happens.
-/// Only the signed-in user's own record is read (this runs in the app, not in the service), and nothing leaves the PC.
+/// on the web). Who holds the microphone is seen two ways, for every recording device, virtual ones (VB-Cable,
+/// Voicemeeter, Voicemod) included:
+/// <list type="bullet">
+/// <item>the recording devices' audio sessions: each program recording from one has a session, "active" while it
+///   records (looked at every <see cref="SessionsEvery"/>);</item>
+/// <item>Windows' record for the privacy icon in the taskbar (HKCU\...\CapabilityAccessManager\ConsentStore\microphone:
+///   per program, when it took the microphone and 0 for "when it let go" while it still has it; Windows says when it
+///   changes). Some Windows builds (11 26300) no longer write it at all, so it is only the second way.</item>
+/// </list>
+/// A known calling app holding the microphone for <see cref="StartAfter"/> is a call; letting go of it for
+/// <see cref="EndAfter"/> ends it. Only the signed-in user's own sessions and record are read (this runs in the app,
+/// not in the service), no sound is ever read, and nothing leaves the PC.
 /// </summary>
 public sealed class CallWatcher : IDisposable
 {
     public static readonly TimeSpan StartAfter = TimeSpan.FromSeconds(3);
     public static readonly TimeSpan EndAfter = TimeSpan.FromSeconds(3);
+    /// <summary>How often the recording devices' sessions are looked at (they say nothing by themselves).</summary>
+    public static readonly TimeSpan SessionsEvery = TimeSpan.FromSeconds(2);
     // (tests: OCEAN_TEST_MIC_KEY, a key under HKCU laid out the same way)
     private static readonly string MicKey = Environment.GetEnvironmentVariable("OCEAN_TEST_MIC_KEY") is { Length: > 0 } test ? test
         : @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
@@ -123,32 +133,38 @@ public sealed class CallWatcher : IDisposable
         {
             try
             {
-                key ??= Registry.CurrentUser.OpenSubKey(MicKey);
-                if (key is null) { _changed.WaitOne(TimeSpan.FromMinutes(1)); continue; } // no such record (yet): look again later
+                key ??= Registry.CurrentUser.OpenSubKey(MicKey); // (none: only the sessions tell)
                 // the next change of anything under it wakes us (armed before reading, so no change slips between;
                 // once only: it stays armed until it fires)
-                if (!armed) armed = RegNotifyChangeKeyValue(key.Handle, true, RegNotifyName | RegNotifyLastSet | RegNotifyThreadAgnostic, _changed.SafeWaitHandle, true) == 0;
+                if (key is not null && !armed)
+                    armed = RegNotifyChangeKeyValue(key.Handle, true, RegNotifyName | RegNotifyLastSet | RegNotifyThreadAgnostic, _changed.SafeWaitHandle, true) == 0;
                 Look(key);
-                // waiting on something (StartAfter, EndAfter): look again soon; otherwise only when it changes
-                // (and now and then anyway: a program that crashed with the microphone never says it let go)
+                // waiting on something (StartAfter, EndAfter): look again soon; otherwise at the sessions' pace, or
+                // at once when the record changes
                 var soon = _watching.Values.Any(w => w.Told is null || w.LetGoAt is not null);
-                if (_changed.WaitOne(soon ? TimeSpan.FromMilliseconds(500) : armed ? TimeSpan.FromSeconds(30) : TimeSpan.FromSeconds(5))) armed = false;
+                if (_changed.WaitOne(soon ? TimeSpan.FromMilliseconds(500) : SessionsEvery)) armed = false;
             }
             catch (Exception ex)
             {
                 AppLog.Warn("Calls", "looking for calls failed", ex);
                 try { key?.Dispose(); } catch { }
                 key = null; armed = false;
+                try { _devices?.Dispose(); } catch { }
+                _devices = null;
                 if (!_stopped) _changed.WaitOne(TimeSpan.FromSeconds(30));
             }
         }
         key?.Dispose();
+        try { _devices?.Dispose(); } catch { }
     }
 
-    private void Look(RegistryKey mic)
+    private void Look(RegistryKey? mic)
     {
         var now = DateTime.UtcNow;
-        var holding = Holders(mic).GroupBy(h => h.Key).ToDictionary(g => g.Key, g => g.OrderBy(h => h.StartFt).First());
+        var found = mic is null ? new List<Holder>() : Holders(mic).ToList();
+        found.AddRange(SessionHolders());
+        // one per app; the record's, which knows since when, before a session's
+        var holding = found.GroupBy(h => h.Key).ToDictionary(g => g.Key, g => g.OrderBy(h => h.StartFt == 0).ThenBy(h => h.StartFt).First());
 
         foreach (var (k, h) in holding)
         {
@@ -179,7 +195,51 @@ public sealed class CallWatcher : IDisposable
         }
     }
 
-    /// <summary>The calling apps and browsers holding the microphone right now.</summary>
+    private MMDeviceEnumerator? _devices;
+    private bool _sessionsFailed;
+
+    /// <summary>The calling apps and browsers recording from any recording device right now, by its audio sessions.</summary>
+    private List<Holder> SessionHolders()
+    {
+        var found = new List<Holder>();
+        try
+        {
+            _devices ??= new MMDeviceEnumerator();
+            foreach (var device in _devices.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            {
+                using (device)
+                {
+                    var sessions = device.AudioSessionManager.Sessions;
+                    for (var i = 0; i < sessions.Count; i++)
+                    {
+                        using var session = sessions[i];
+                        if (session.State != AudioSessionState.AudioSessionStateActive || session.IsSystemSoundsSession) continue;
+                        var pid = session.GetProcessID;
+                        if (pid == 0) continue;
+                        string exe;
+                        try { using var p = Process.GetProcessById((int)pid); exe = p.ProcessName + ".exe"; }
+                        catch { continue; } // gone meanwhile
+                        var app = Apps.GetValueOrDefault(exe);
+                        var browser = app is null ? Browsers.GetValueOrDefault(exe) : null;
+                        if (app is null && browser is null) continue;
+                        found.Add(new Holder { Key = (app ?? browser)!, App = app, Browser = browser, Exe = exe });
+                    }
+                }
+            }
+            _sessionsFailed = false;
+        }
+        catch (Exception ex)
+        {
+            // (said once, not every 2 s; the record still tells where Windows writes it)
+            if (!_sessionsFailed) AppLog.Warn("Calls", "the recording devices' sessions weren't read", ex);
+            _sessionsFailed = true;
+            try { _devices?.Dispose(); } catch { }
+            _devices = null;
+        }
+        return found;
+    }
+
+    /// <summary>The calling apps and browsers holding the microphone right now, as Windows' record says.</summary>
     private static IEnumerable<Holder> Holders(RegistryKey mic)
     {
         foreach (var name in mic.GetSubKeyNames())
