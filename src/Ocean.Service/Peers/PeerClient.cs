@@ -50,6 +50,10 @@ public sealed class PeerClient : IDisposable
     /// </summary>
     public event Action<string, string>? BridgeLost;
 
+    /// <summary>Set by the peer service: the Ocean version a node runs, as last seen (null: not known). Bridges on the
+    /// newest one are asked first.</summary>
+    public Func<string, Version?>? VersionOf { get; set; }
+
     public PeerClient(NodeIdentity identity, ConfigStore config, Net.RelayHub relay, PeerRegistry registry, ILogger<PeerClient> log)
     {
         _identity = identity; _config = config; _relay = relay; _registry = registry; _log = log;
@@ -198,13 +202,19 @@ public sealed class PeerClient : IDisposable
         // hiccup must not cut the PC off for half a minute; with several, the others are tried first. (One that
         // can't pass this kind of request at all, an older Ocean, stays out.)
         var able = peer.LiveBridges().Where(b => !_avoid.ContainsKey((peer.Id, b.Id + "|" + kind))).ToList();
+        // the newest Ocean first (it passes on every kind of request, and has the fixes for routes it lost: an older
+        // one may still say it reaches a PC it can't), then one that worked lately, then the least busy
+        var versions = able.ToDictionary(b => b.Id, b => VersionOf?.Invoke(b.Id) ?? new Version(0, 0));
         var bridges = able.Where(b => !_avoid.ContainsKey((peer.Id, b.Id)))
-            .OrderByDescending(b => _worked.ContainsKey((peer.Id, b.Id)))
+            .OrderByDescending(b => versions[b.Id])
+            .ThenByDescending(b => _worked.ContainsKey((peer.Id, b.Id)))
             .ThenBy(b => b.Load + mine.GetValueOrDefault(b.Id)).ThenByDescending(b => b.Confirmed)
             .Concat(able.Where(b => _avoid.ContainsKey((peer.Id, b.Id))).OrderBy(b => _avoid.TryGetValue((peer.Id, b.Id), out var until) ? until : now))
             .ToList();
-        // (the bridge this kind of request used last goes first, unless it failed a moment ago: then it stays last)
-        if (_sticky.TryGetValue(key, out var s) && !_avoid.ContainsKey((peer.Id, s.Bridge)) && bridges.FirstOrDefault(b => b.Id == s.Bridge) is { } same)
+        // (the bridge this kind of request used last goes first, unless it failed a moment ago: then it stays last; or
+        // a newer Ocean has become available as a bridge meanwhile)
+        if (_sticky.TryGetValue(key, out var s) && !_avoid.ContainsKey((peer.Id, s.Bridge)) && bridges.FirstOrDefault(b => b.Id == s.Bridge) is { } same
+            && versions[same.Id] >= versions[bridges[0].Id])
         {
             bridges.Remove(same);
             bridges.Insert(0, same);

@@ -64,6 +64,8 @@ public sealed class PeerService : IDisposable
     public PeerService(PeerRegistry registry, PeerClient client, ConfigStore config, EventHub events, Catalog.CatalogService catalog, Social.MyVotes myVotes, ILogger<PeerService> log)
     {
         _registry = registry; _client = client; _config = config; _events = events; _catalog = catalog; _myVotes = myVotes; _log = log;
+        // (bridges are PCs we hear: their version comes with their own requests and lists)
+        _client.VersionOf = id => _state.TryGetValue(id, out var st) && System.Version.TryParse(st.Version, out var v) ? v : null;
         _statePath = Path.Combine(OceanDefaults.DataDir, "peers.json");
         _thumbDir = Path.Combine(OceanDefaults.DataDir, "cache", "thumbs");
         Directory.CreateDirectory(_thumbDir);
