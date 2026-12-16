@@ -51,7 +51,7 @@ public static class ServiceConnector
             AppLog.Error("Service", $"Windows service still not answering after 90 s (state {InstalledServiceStatus()}, last error: {LastError})");
             throw new InvalidOperationException(
                 "The Ocean service is installed but is not answering.\n\n" +
-                "Open Services (services.msc), start “Ocean LAN Video Sharing”, then open Ocean again. " +
+                "Open Services (services.msc), start “Ocean LAN Media Sharing”, then open Ocean again. " +
                 "If it keeps stopping, see the logs in " + Path.Combine(OceanDefaults.DataDir, "logs") + ".");
         }
 

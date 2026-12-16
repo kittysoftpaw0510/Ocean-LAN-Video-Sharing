@@ -26,7 +26,7 @@ if ($existing) {
     if ($existing.Status -ne "Stopped") { Stop-Service $name -Force }
     sc.exe config $name binPath= "`"$exe`"" | Out-Null
 } else {
-    New-Service -Name $name -BinaryPathName "`"$exe`"" -DisplayName "Ocean LAN Video Sharing" `
+    New-Service -Name $name -BinaryPathName "`"$exe`"" -DisplayName "Ocean LAN Media Sharing" `
         -Description "Shares and streams videos with other Ocean nodes on the local network." -StartupType Automatic | Out-Null
 }
 sc.exe failure $name reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null

@@ -57,7 +57,7 @@ public sealed class FirewallRules : IHostedService
                 var rc = await NetshAsync($"advfirewall firewall set rule {rule} new enable=yes action=allow profile=public remoteip=localsubnet");
                 if (rc != 0)
                     rc = await NetshAsync($"advfirewall firewall add rule {rule} action=allow enable=yes profile=public remoteip=localsubnet " +
-                                          "description=\"Ocean LAN video sharing on networks Windows marks as Public (Ocean settings: Network)\"");
+                                          "description=\"Ocean LAN media sharing on networks Windows marks as Public (Ocean settings: Network)\"");
                 if (rc == 0) _log.LogInformation("firewall: other PCs may connect on Public networks too");
                 else { _log.LogWarning("firewall: could not allow Ocean on Public networks (netsh exit {Code})", rc); return; }
             }

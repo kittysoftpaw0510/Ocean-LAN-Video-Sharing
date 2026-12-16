@@ -19,7 +19,7 @@
   #define SourceDir "..\dist\setup\Ocean"
 #endif
 #define ServiceName "OceanService"
-#define ServiceDisplayName "Ocean LAN Video Sharing"
+#define ServiceDisplayName "Ocean LAN Media Sharing"
 #define Assets "..\assets"
 
 // plugin.iss is untracked; without it this is a plain Ocean setup.
@@ -229,8 +229,8 @@ begin
   Run(Netsh, 'advfirewall firewall delete rule name=all program="' + Exe + '"');
   if WizardIsTaskSelected('firewall') then
   begin
-    Run(Netsh, 'advfirewall firewall add rule name="Ocean" description="Ocean LAN video sharing (discovery + encrypted transfers)" dir=in action=allow program="' + Exe + '" enable=yes profile=private,domain remoteip=localsubnet');
-    Run(Netsh, 'advfirewall firewall add rule name="Ocean (public networks)" description="Ocean LAN video sharing on networks Windows marks as Public (Ocean settings: Network)" dir=in action=allow program="' + Exe + '" enable=yes profile=public remoteip=localsubnet');
+    Run(Netsh, 'advfirewall firewall add rule name="Ocean" description="Ocean LAN media sharing (discovery + encrypted transfers)" dir=in action=allow program="' + Exe + '" enable=yes profile=private,domain remoteip=localsubnet');
+    Run(Netsh, 'advfirewall firewall add rule name="Ocean (public networks)" description="Ocean LAN media sharing on networks Windows marks as Public (Ocean settings: Network)" dir=in action=allow program="' + Exe + '" enable=yes profile=public remoteip=localsubnet');
   end;
 end;
 

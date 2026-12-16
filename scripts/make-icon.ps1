@@ -174,7 +174,7 @@ public static class OceanArt
             var ft = new FormattedText("Ocean", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, tf, width * 0.17, Brushes.White, 1.0);
             dc.DrawText(ft, new Point((width - ft.Width) / 2, height * 0.20 + s + height * 0.04));
             var tf2 = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-            var ft2 = new FormattedText("LAN video sharing", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, tf2, width * 0.075,
+            var ft2 = new FormattedText("LAN media sharing", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, tf2, width * 0.075,
                 new SolidColorBrush(C("#8CA0C0")), 1.0);
             dc.DrawText(ft2, new Point((width - ft2.Width) / 2, height * 0.20 + s + height * 0.04 + ft.Height));
         }

@@ -1,11 +1,11 @@
-# Ocean: free, open-source LAN video sharing for Windows
+# Ocean: free, open-source LAN media sharing for Windows
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/kittysoftpaw0510/ocean-lan-video-sharing)](https://github.com/kittysoftpaw0510/ocean-lan-video-sharing/releases/latest)
 ![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-informational)
 ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4)
 
-**Ocean is a free and open-source LAN video sharing tool.** Share videos (and music, pictures, PDFs and other
+**Ocean is a free and open-source LAN media sharing tool.** Share videos (and music, pictures, PDFs and other
 files) between the PCs on your local network and stream them instantly, with no server, no accounts, no cloud
 and no internet needed. Every Windows PC running Ocean is a node: nodes find each other automatically (like IP
 Messenger), and every byte between them travels over mutually authenticated, end-to-end encrypted TLS.
@@ -132,7 +132,7 @@ Download **`Ocean-Setup-X.Y.Z.exe`** from the [latest release](https://github.co
 The setup:
 
 - installs Ocean to `C:\Program Files\Ocean` with a Start menu shortcut (desktop shortcut optional);
-- registers and starts the **Ocean LAN Video Sharing** Windows service (starts with Windows, restarts on failure,
+- registers and starts the **Ocean LAN Media Sharing** Windows service (starts with Windows, restarts on failure,
   shares even when nobody is signed in; signed-in users may start it, only admins may stop it);
 - allows Ocean through Windows Firewall, including on networks Windows marks as Public (Windows labels many home
   and office networks Public; the service keeps that rule in line with **Settings > Network > Allow connections on

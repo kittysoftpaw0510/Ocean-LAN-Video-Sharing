@@ -5,7 +5,7 @@
     <LangVersion>latest</LangVersion>
     <Version>1.8.6</Version>
     <Company>Ocean</Company>
-    <Product>Ocean LAN Video Sharing</Product>
+    <Product>Ocean LAN Media Sharing</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CA1416;SYSLIB0057</NoWarn>
