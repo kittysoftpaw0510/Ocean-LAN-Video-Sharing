@@ -377,13 +377,16 @@ public static class PeerApi
             return Results.Text(text, "text/plain; charset=utf-8");
         });
 
-        // this PC's user picture (as public as its name: any PC of the group may see it)
-        g.MapGet("/avatar", (HttpContext ctx, State.AvatarStore avatar) =>
+        // this PC's user picture (as public as its name: any PC of the group may see it). Also as /catalog/avatar:
+        // a bridge of any Ocean version passes that on (it starts like the catalog); one before 1.8.5 refuses /avatar.
+        static IResult Avatar(HttpContext ctx, State.AvatarStore avatar)
         {
             if (avatar.FilePath is not { } path || avatar.Hash is not { } hash) return Results.NotFound();
             ctx.Response.Headers.CacheControl = "private, max-age=86400";
             return Results.File(path, "image/jpeg", entityTag: new EntityTagHeaderValue($"\"{hash}\""));
-        });
+        }
+        g.MapGet("/avatar", Avatar);
+        g.MapGet("/catalog/avatar", Avatar);
 
         g.MapGet("/thumb/{itemId}", async (HttpContext ctx, string itemId, CatalogService catalog, AccessService access, ThumbnailService thumbs, ConfigStore config) =>
         {

@@ -38,9 +38,9 @@ public static class Via
     /// <summary>
     /// Paths that may be relayed: the read-only and access parts of the peer API, and screen sharing (its questions,
     /// answers, the picture, the sound, the board and pointing: between PCs on two networks all of it goes this way,
-    /// as no packet gets across), and the user's picture (its fingerprint comes with the catalog; 1.8.4 and older left
-    /// the picture out, so it never showed through a bridge). A bridge on an older Ocean refuses what isn't on its own
-    /// list ("unsupported").
+    /// as no packet gets across), and the user's picture (its fingerprint comes with the catalog). A bridge on an older
+    /// Ocean refuses what isn't on its own list ("unsupported"): the picture is therefore asked for as
+    /// /p/catalog/avatar, which any bridge passes (/p/avatar only one of 1.8.5 on).
     /// </summary>
     public static bool IsRelayable(string path)
         => path.StartsWith("/p/catalog", StringComparison.Ordinal) || path.StartsWith("/p/stream/", StringComparison.Ordinal)

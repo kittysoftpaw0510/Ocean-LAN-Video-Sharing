@@ -117,7 +117,16 @@ public sealed class PeerService : IDisposable
         public List<string> Addresses { get; set; } = new();
         public CatalogDto? Catalog { get; set; }
         public string? ETag { get; set; }
+        /// <summary>How this file was written (<see cref="SnapshotFormat"/>); 0: by an Ocean before 1.8.6.</summary>
+        public int Format { get; set; }
     }
+
+    /// <summary>
+    /// 1: the list kept is one this Ocean read in full (an Ocean before 1.8 dropped what it didn't know, the
+    /// owner's picture among it). A file of an older format keeps its list but not its tag: the list is asked for
+    /// in full once, or "unchanged" would keep it without the picture until its owner changed something.
+    /// </summary>
+    private const int SnapshotFormat = 1;
 
     private readonly string _snapshotDir;
 
@@ -132,6 +141,7 @@ public sealed class PeerService : IDisposable
                 Id = p.Id, PublicKey = p.PublicKey, Name = p.Name, User = p.User, Host = p.Host, Port = p.Port, Realm = p.Realm,
                 CatalogVersion = cat.Version, FirstSeen = p.FirstSeen, LastSeen = p.LastSeen,
                 Addresses = p.Candidates().Select(a => a.ToString()).ToList(), Catalog = cat, ETag = _etags.TryGetValue(p.Id, out var etag) ? etag : null,
+                Format = SnapshotFormat,
             };
             AtomicFile.Write(SnapshotPath(p.Id), Json.Serialize(snap));
         }
@@ -161,7 +171,7 @@ public sealed class PeerService : IDisposable
                 foreach (var a in s.Addresses) if (IPAddress.TryParse(a, out var ip)) peer.Seen(ip, s.LastSeen);
                 Annotate(s.Id, s.Catalog);
                 _catalogs[s.Id] = s.Catalog;
-                if (s.ETag is not null) _etags[s.Id] = s.ETag;
+                if (s.ETag is not null && s.Format >= SnapshotFormat) _etags[s.Id] = s.ETag;
                 _registry.AddKnownOffline(peer);
             }
             catch (Exception ex) { _log.LogDebug(ex, "snapshot restore failed: {File}", file); }
@@ -950,8 +960,17 @@ public sealed class PeerService : IDisposable
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(20));
-            var req = _client.Build(peer, HttpMethod.Get, "/p/avatar", GrantsFor(peerId));
-            using var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            // Asked as /p/catalog/avatar: every bridge passes that (it starts like the catalog), also one of an
+            // Ocean before 1.8.5, which refuses /p/avatar. An owner before 1.8.6 knows only /p/avatar.
+            var req = _client.Build(peer, HttpMethod.Get, "/p/catalog/avatar", GrantsFor(peerId));
+            var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            if (resp.StatusCode == HttpStatusCode.NotFound)
+            {
+                resp.Dispose();
+                req = _client.Build(peer, HttpMethod.Get, "/p/avatar", GrantsFor(peerId));
+                resp = await _client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            }
+            using var _ = resp;
             if (!resp.IsSuccessStatusCode || resp.Content.Headers.ContentLength > AvatarLimits.MaxBytes) return null;
             var bytes = await resp.Content.ReadAsByteArrayAsync(cts.Token);
             // what the catalog named, nothing else (a picture changed meanwhile comes with the next catalog)
