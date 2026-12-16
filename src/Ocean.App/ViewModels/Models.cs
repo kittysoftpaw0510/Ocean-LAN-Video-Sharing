@@ -148,7 +148,7 @@ public sealed class LiveCastVm
     public string Meta => $"{Cast.Viewers} watching  ·  started {Format.Ago(Cast.StartedAt)}" + (Cast.Light ? "  ·  lighter copy" : "");
 }
 
-public partial class ItemVm : ObservableObject
+public partial class ItemVm : ObservableObject, ISelectable
 {
     private readonly Func<ItemVm, Task<BitmapImage?>>? _thumbLoader;
     private BitmapImage? _thumb;
@@ -298,7 +298,7 @@ public partial class ItemVm : ObservableObject
 }
 
 /// <summary>A folder shown while browsing a share (sub-folder of the current folder).</summary>
-public partial class FolderVm : ObservableObject
+public partial class FolderVm : ObservableObject, ISelectable
 {
     public string Path { get; }
     public string Name => Core.Naming.FolderPath.Name(Path);

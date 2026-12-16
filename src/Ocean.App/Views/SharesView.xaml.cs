@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using Ocean.App.Controls;
 using Ocean.App.ViewModels;
 
 namespace Ocean.App.Views;
@@ -18,6 +19,7 @@ public partial class SharesView : UserControl
     {
         InitializeComponent();
         ItemsList.PreviewMouseLeftButtonUp += ItemsList_PreviewMouseLeftButtonUp;
+        ListSelection.Attach(ItemsList, () => Vm?.OnSelectionChanged());
     }
 
     private SharesViewModel? Vm => DataContext as SharesViewModel;
@@ -122,8 +124,6 @@ public partial class SharesView : UserControl
     }
 
     // ------------------------------------------------------------------ list: open, keys, selection
-
-    private void ItemsList_SelectionChanged(object sender, SelectionChangedEventArgs e) => Vm?.OnSelectionChanged();
 
     private void ItemsList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {

@@ -708,11 +708,10 @@
             <ProgressBar IsIndeterminate="True" Height="3" VerticalAlignment="Top" Margin="24,0" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}"/>
 
             <ListBox x:Name="List" ItemsSource="{Binding Entries}" SelectionMode="Extended" Margin="18,4,18,0"
-                     MouseDoubleClick="List_MouseDoubleClick" SelectionChanged="List_SelectionChanged" KeyDown="List_KeyDown">
+                     MouseDoubleClick="List_MouseDoubleClick" KeyDown="List_KeyDown">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                        <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate>

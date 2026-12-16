@@ -34,7 +34,7 @@ public partial class MyShareVm : ObservableObject
     partial void OnDtoChanged(ShareDefinitionDto value) { Scanning = value.Scanning; OnPropertyChanged(string.Empty); }
 }
 
-public partial class LocalItemVm : ObservableObject
+public partial class LocalItemVm : ObservableObject, ISelectable
 {
     private readonly Func<LocalItemVm, Task<BitmapImage?>> _thumbLoader;
     private BitmapImage? _thumb;
@@ -123,7 +123,7 @@ public partial class LocalItemVm : ObservableObject
 }
 
 /// <summary>A folder in "My shares" (owner side): open, rename, delete, drop videos onto it.</summary>
-public partial class LocalFolderVm : ObservableObject
+public partial class LocalFolderVm : ObservableObject, ISelectable
 {
     public string Path { get; }
     public string Name => FolderPath.Name(Path);
@@ -433,6 +433,7 @@ public partial class SharesViewModel : ObservableObject
             Items = SortItems(shown.Where(i => i.Name.Contains(f, StringComparison.CurrentCultureIgnoreCase) || i.Folder.Contains(f, StringComparison.CurrentCultureIgnoreCase)));
             Entries = Items.Cast<object>().ToList();
             Crumbs = new();
+            DropHiddenSelection();
             OnSelectionChanged();
             return;
         }
@@ -450,6 +451,7 @@ public partial class SharesViewModel : ObservableObject
         var crumbs = new List<Crumb> { new(Selected?.Name ?? "Share", "", CurrentFolder.Length == 0) };
         crumbs.AddRange(FolderPath.SelfAndAncestors(CurrentFolder).Select(p => new Crumb(FolderPath.Name(p), p, string.Equals(p, CurrentFolder, StringComparison.OrdinalIgnoreCase))));
         Crumbs = crumbs;
+        DropHiddenSelection();
         OnSelectionChanged();
     }
 
@@ -493,6 +495,16 @@ public partial class SharesViewModel : ObservableObject
     }).ToList();
 
     public void OnSelectionChanged() => SelectedItemCount = Entries.OfType<LocalItemVm>().Count(i => i.IsSelected);
+
+    /// <summary>
+    /// A video this page no longer shows (another folder, a search) is no longer selected: the list has let go of it
+    /// too, and a flag left behind would select it again, unasked, when it is shown again.
+    /// </summary>
+    private void DropHiddenSelection()
+    {
+        var shown = new HashSet<object>(Entries, ReferenceEqualityComparer.Instance);
+        foreach (var i in _allItems) if (i.IsSelected && !shown.Contains(i)) i.IsSelected = false;
+    }
 
     private List<LocalItemVm> SelectedItems() => Entries.OfType<LocalItemVm>().Where(i => i.IsSelected).ToList();
 

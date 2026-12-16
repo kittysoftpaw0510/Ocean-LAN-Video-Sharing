@@ -428,13 +428,12 @@
             </Grid>
 
             <ListBox x:Name="ItemsList" Grid.Row="2" ItemsSource="{Binding Entries}" Margin="12,0,12,0" SelectionMode="Extended"
-                     SelectionChanged="ItemsList_SelectionChanged" MouseDoubleClick="ItemsList_MouseDoubleClick" KeyDown="ItemsList_KeyDown"
+                     MouseDoubleClick="ItemsList_MouseDoubleClick" KeyDown="ItemsList_KeyDown"
                      PreviewMouseLeftButtonDown="ItemsList_PreviewMouseLeftButtonDown" PreviewMouseMove="ItemsList_PreviewMouseMove">
                 <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                        <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate>

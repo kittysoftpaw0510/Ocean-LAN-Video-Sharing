@@ -2,13 +2,18 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using Ocean.App.Controls;
 using Ocean.App.ViewModels;
 
 namespace Ocean.App.Views;
 
 public partial class BrowseView : UserControl
 {
-    public BrowseView() { InitializeComponent(); }
+    public BrowseView()
+    {
+        InitializeComponent();
+        ListSelection.Attach(List, () => Vm?.OnSelectionChanged());
+    }
 
     private BrowseViewModel? Vm => DataContext as BrowseViewModel;
 
@@ -21,8 +26,6 @@ public partial class BrowseView : UserControl
             case FolderVm folder: Vm.OpenFolderCommand.Execute(folder); e.Handled = true; break;
         }
     }
-
-    private void List_SelectionChanged(object sender, SelectionChangedEventArgs e) => Vm?.OnSelectionChanged();
 
     private void List_KeyDown(object sender, KeyEventArgs e)
     {

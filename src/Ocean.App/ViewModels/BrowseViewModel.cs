@@ -332,6 +332,7 @@ public partial class BrowseViewModel : ObservableObject
 
         Items = list;
         NewCount = _all.Count(i => i.IsNew);
+        DropHiddenSelection();
         OnSelectionChanged();
         DownloadAllLabel = FolderMode && CurrentFolder.Length > 0 ? "Download folder" : "Download all";
         HeaderText = Summary.Length > 0 ? $"{Peer.Subtitle}  ·  {Summary}" : Peer.Subtitle;
@@ -350,6 +351,16 @@ public partial class BrowseViewModel : ObservableObject
 
     public void OnSelectionChanged()
         => SelectedCount = Entries.Count(e => e is ItemVm { IsSelected: true } || e is FolderVm { IsSelected: true });
+
+    /// <summary>
+    /// A video this page no longer shows (another folder, a filter) is no longer selected: the list has let go of it
+    /// too, and a flag left behind would select it again, unasked, when it is shown again.
+    /// </summary>
+    private void DropHiddenSelection()
+    {
+        var shown = new HashSet<object>(Entries, ReferenceEqualityComparer.Instance);
+        foreach (var i in _all) if (i.IsSelected && !shown.Contains(i)) i.IsSelected = false;
+    }
 
     [RelayCommand] private void OpenFolder(FolderVm? folder) { if (folder is not null) CurrentFolder = folder.Path; }
 
