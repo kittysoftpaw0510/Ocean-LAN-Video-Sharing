@@ -390,10 +390,11 @@
                                         <Setter Property="Content">
                                             <Setter.Value>
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Grid Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
-                                                        <Ellipse Stroke="#FB7185" StrokeThickness="1.4"/>
-                                                        <Ellipse Width="5" Height="5" Fill="#FB7185"/>
-                                                    </Grid>
+                                                    <Canvas Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                        <!-- one centre for both (a dot laid out on its own lands half a pixel off) -->
+                                                        <Path Stroke="#FB7185" StrokeThickness="1.4"><Path.Data><EllipseGeometry Center="6,6" RadiusX="5.3" RadiusY="5.3"/></Path.Data></Path>
+                                                        <Path Fill="#FB7185"><Path.Data><EllipseGeometry Center="6,6" RadiusX="2.5" RadiusY="2.5"/></Path.Data></Path>
+                                                    </Canvas>
                                                     <TextBlock Text="Record" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Setter.Value>

@@ -11,10 +11,11 @@
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Content="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10"
                         Padding="6,4" VerticalAlignment="Top" Click="Dismiss_Click" ToolTip="Close" AutomationProperties.Name="Close"/>
-                <Grid DockPanel.Dock="Left" Width="22" Height="22" Margin="0,0,12,0" VerticalAlignment="Top">
-                    <Ellipse Stroke="#FB7185" StrokeThickness="1.6"/>
-                    <Ellipse Width="9" Height="9" Fill="#FB7185"/>
-                </Grid>
+                <Canvas Width="22" Height="22" DockPanel.Dock="Left" Margin="0,0,12,0" VerticalAlignment="Top">
+                    <!-- one centre for both (a dot laid out on its own lands half a pixel off) -->
+                    <Path Stroke="#FB7185" StrokeThickness="1.6"><Path.Data><EllipseGeometry Center="11,11" RadiusX="10.2" RadiusY="10.2"/></Path.Data></Path>
+                    <Path Fill="#FB7185"><Path.Data><EllipseGeometry Center="11,11" RadiusX="4.5" RadiusY="4.5"/></Path.Data></Path>
+                </Canvas>
                 <TextBlock Text="{Binding Headline}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
             </DockPanel>
             <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="34,8,0,0"/>

@@ -16,10 +16,11 @@
                     DataContext="{Binding DataContext.Calls, RelativeSource={RelativeSource AncestorType=Window}}"
                     Visibility="{Binding Banner, Converter={StaticResource BoolToVis}}">
                 <DockPanel>
-                    <Grid DockPanel.Dock="Left" Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,14,0">
-                        <Ellipse Stroke="#FB7185" StrokeThickness="1.6"/>
-                        <Ellipse Width="8" Height="8" Fill="#FB7185"/>
-                    </Grid>
+                    <Canvas Width="20" Height="20" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <!-- one centre for both (a dot laid out on its own lands half a pixel off) -->
+                        <Path Stroke="#FB7185" StrokeThickness="1.6"><Path.Data><EllipseGeometry Center="10,10" RadiusX="9.2" RadiusY="9.2"/></Path.Data></Path>
+                        <Path Fill="#FB7185"><Path.Data><EllipseGeometry Center="10,10" RadiusX="4" RadiusY="4"/></Path.Data></Path>
+                    </Canvas>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                         <Button Style="{StaticResource BtnPrimary}" Content="Record" Command="{Binding RecordCommand}" Background="#FB7185"
                                 Visibility="{Binding Recording, Converter={StaticResource InvBoolToVis}}"/>
