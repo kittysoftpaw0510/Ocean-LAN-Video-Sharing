@@ -82,6 +82,17 @@ public sealed class Updater : BackgroundService
     private string? _waitingFor;
     /// <summary>A download in the background goes at most this fast (bytes a second): it must never crowd the network.</summary>
     private const double BackgroundRate = 2 * 1024 * 1024;
+    /// <summary>
+    /// "Update" clicked (the user waits): as fast as it goes, over this many connections at once. One connection to
+    /// GitHub's downloads is often slow (0.2 MB/s measured); several add up (4: 1.2 MB/s).
+    /// </summary>
+    private const int UserConnections = 6;
+    /// <summary>No part smaller than this (a short rest comes over one connection).</summary>
+    private const long MinPart = 4L << 20;
+    /// <summary>The user asked for the update: a background download running hands over to a full-speed one.</summary>
+    private volatile bool _userWaiting;
+    /// <summary>The download server sent the whole file when asked for a part: one connection from then on.</summary>
+    private bool _noRanges;
     /// <summary>A background download that failed is tried again after these waits (then every 30 min), from where it stopped.</summary>
     private static readonly TimeSpan[] BackgroundRetryWaits = { TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30) };
     private int _backgroundFailures;
@@ -274,7 +285,11 @@ public sealed class Updater : BackgroundService
         var fresh = _saved is { LastAttemptOk: true, LastAttempt: { } at } && DateTimeOffset.UtcNow - at is var since && since >= TimeSpan.Zero && since < TimeSpan.FromMinutes(1);
         if (_found is null || !IsNewer(_found.Version, Current)) await CheckAsync(ct);
         else if (!fresh) await CheckCoreAsync(ct, userAsked: false);
-        if (_found is { } rel && IsNewer(rel.Version, Current) && !Status.Ready) _ = DownloadInBackground(rel, quiet: false);
+        if (_found is { } rel && IsNewer(rel.Version, Current) && !Status.Ready)
+        {
+            _userWaiting = true; // (a background download stops and leaves the rest to this one)
+            _ = DownloadInBackground(rel, quiet: false);
+        }
         return Status;
     }
 
@@ -351,6 +366,8 @@ public sealed class Updater : BackgroundService
     }
 
     private sealed class PausedForActivity(string what) : Exception($"paused for {what}");
+    private sealed class HandedToUser() : Exception("the user asked for the update");
+    private sealed class PartsRefused() : Exception("the server sends no parts of the file");
 
     /// <summary>
     /// <paramref name="quiet"/>: in the background (auto-update): only while Ocean is otherwise idle, paced, pausing when
@@ -367,7 +384,10 @@ public sealed class Updater : BackgroundService
             return;
         }
         _waitingFor = null;
-        if (!await _downloadLock.WaitAsync(0, ct)) return; // one at a time; the running one reports
+        // one at a time: in the background only when nothing else downloads (the running one reports); the user's
+        // waits for a background one to hand over (it stops at its next read)
+        if (quiet) { if (_userWaiting || !await _downloadLock.WaitAsync(0, ct)) return; }
+        else await _downloadLock.WaitAsync(ct);
         var path = Path.Combine(_dir, rel.AssetName);
         var part = path + ".part";
         try
@@ -386,9 +406,14 @@ public sealed class Updater : BackgroundService
             if (rel.AssetSize > 0 && have >= rel.AssetSize) { try { File.Delete(part); } catch { } have = 0; }
             Set(s => { s.Downloading = true; s.Progress = rel.AssetSize > 0 ? (double)have / rel.AssetSize : 0; s.Ready = false; s.InstallerPath = null; s.Error = ""; });
             _log.LogInformation("downloading Ocean {Version} ({Size} MB){From}{How}", rel.Version, rel.AssetSize / 1048576,
-                have > 0 ? $", going on from {have / 1048576} MB" : "", quiet ? " in the background (at most 2 MB/s, pauses while Ocean is in use)" : "");
+                have > 0 ? $", going on from {have / 1048576} MB" : "", quiet ? " in the background (at most 2 MB/s, pauses while Ocean is in use)" : " at full speed");
             long size;
-            using (var req = new HttpRequestMessage(HttpMethod.Get, rel.AssetUrl))
+            if (!quiet && !_noRanges && rel.AssetSize > 0 && rel.AssetSize - have >= 2 * MinPart)
+            {
+                size = rel.AssetSize;
+                await FetchInPartsAsync(rel, part, have, size, ct);
+            }
+            else using (var req = new HttpRequestMessage(HttpMethod.Get, rel.AssetUrl))
             {
                 if (have > 0) req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
                 using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -408,6 +433,7 @@ public sealed class Updater : BackgroundService
                     if (_testDrops > 0 && done - have >= _testDropBytes) { _testDrops--; throw new IOException("the connection dropped (simulated)"); }
                     if (quiet)
                     {
+                        if (_userWaiting) throw new HandedToUser();
                         // never faster than BackgroundRate
                         pacedBytes += n;
                         var ahead = pacedBytes / BackgroundRate - paced.Elapsed.TotalSeconds;
@@ -440,6 +466,16 @@ public sealed class Updater : BackgroundService
             _log.LogInformation("Ocean {Version} is ready to install: {Path}", rel.Version, path);
             break;
         }
+        catch (HandedToUser)
+        {
+            _log.LogInformation("update download in the background stopped: the user asked for it, it goes on at full speed");
+            break;
+        }
+        catch (PartsRefused)
+        {
+            _log.LogInformation("the update server sends no parts of the file: one connection");
+            _noRanges = true;
+        }
         catch (PausedForActivity p)
         {
             _log.LogInformation("update download paused ({Why}); it goes on from here later", p.Message);
@@ -468,7 +504,90 @@ public sealed class Updater : BackgroundService
         }
         catch (OperationCanceledException) { Set(s => s.Downloading = false); break; } // stopping: the part stays for next time
         }
-        finally { _downloadLock.Release(); }
+        finally
+        {
+            _downloadLock.Release();
+            if (!quiet) _userWaiting = false;
+        }
+    }
+
+    /// <summary>
+    /// The rest of the installer (from <paramref name="have"/>) over up to <see cref="UserConnections"/> connections at
+    /// once, each its own stretch of the file, written where it belongs in <paramref name="part"/>. When it stops early
+    /// (a connection broke, Ocean stops), what arrived in one piece from the start is kept and the next try goes on
+    /// from there, as after a download over one connection.
+    /// </summary>
+    private async Task FetchInPartsAsync(Release rel, string part, long have, long size, CancellationToken ct)
+    {
+        var left = size - have;
+        var count = (int)Math.Clamp(left / MinPart, 1, UserConnections);
+        var parts = Enumerable.Range(0, count).Select(i => (Start: have + left * i / count, End: have + left * (i + 1) / count)).ToArray();
+        var done = new long[count];
+        Exception? first = null;
+        using var file = File.OpenHandle(part, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous);
+        RandomAccess.SetLength(file, size);
+        using var all = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var shown = Task.Run(async () =>
+        {
+            while (!all.IsCancellationRequested)
+            {
+                try { await Task.Delay(1000, all.Token); } catch (OperationCanceledException) { break; }
+                var got = have + done.Sum();
+                Set(s => s.Progress = Math.Min(1, (double)got / size));
+            }
+        });
+        try
+        {
+            await Task.WhenAll(parts.Select((p, i) => Task.Run(async () =>
+            {
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, rel.AssetUrl);
+                    req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(p.Start, p.End - 1);
+                    using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, all.Token);
+                    resp.EnsureSuccessStatusCode();
+                    if (resp.StatusCode != System.Net.HttpStatusCode.PartialContent) throw new PartsRefused();
+                    await using var src = await resp.Content.ReadAsStreamAsync(all.Token);
+                    var buf = new byte[1 << 16];
+                    var at = p.Start;
+                    int n;
+                    while (at < p.End && (n = await ReadOrStallAsync(src, buf, all.Token)) > 0)
+                    {
+                        n = (int)Math.Min(n, p.End - at);
+                        await RandomAccess.WriteAsync(file, buf.AsMemory(0, n), at, all.Token);
+                        at += n;
+                        Interlocked.Add(ref done[i], n);
+                        if (_testDrops > 0 && done.Sum() >= _testDropBytes && Interlocked.Decrement(ref _testDrops) >= 0)
+                            throw new IOException("the connection dropped (simulated)");
+                    }
+                    if (at < p.End) throw new IOException("a part of the download ended early");
+                }
+                catch (Exception ex)
+                {
+                    // the first real failure is the one told (the others are only stopped because of it)
+                    if (ex is not OperationCanceledException || ct.IsCancellationRequested) Interlocked.CompareExchange(ref first, ex, null);
+                    all.Cancel();
+                    throw;
+                }
+            }, all.Token)));
+        }
+        catch when (first is not null && !ct.IsCancellationRequested)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(first);
+        }
+        finally
+        {
+            all.Cancel();
+            try { await shown; } catch { }
+            // what arrived in one piece from where it went on; the rest is asked for again next time
+            var keep = have;
+            for (var i = 0; i < count; i++)
+            {
+                keep += Volatile.Read(ref done[i]);
+                if (parts[i].Start + done[i] < parts[i].End) break;
+            }
+            RandomAccess.SetLength(file, keep);
+        }
     }
 
     /// <summary>One read; a connection that sends nothing for <see cref="StallTimeout"/> counts as broken.</summary>
