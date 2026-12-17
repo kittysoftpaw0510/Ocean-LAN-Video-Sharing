@@ -625,6 +625,9 @@
         <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
         <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
         <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+        <!-- by the pixel, not a whole row at a time: scrolled to the end, the last row sits at the bottom instead of
+             leaving an empty row's worth below it (rows are still only made as they come into view) -->
+        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="ItemContainerStyle">
             <Setter.Value>
