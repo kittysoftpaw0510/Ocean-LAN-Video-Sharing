@@ -159,6 +159,24 @@ public static class PeerApi
             return Results.Json(ratings.Rate(itemId, pc.ClientId, rate), Json.Options);
         });
 
+        // ---- chat (see Social.Chat): the sender is the calling PC, from its certificate; POSTs only (they pass bridges) ----
+        g.MapPost("/chat", async (HttpContext ctx, Social.Chat chat) =>
+        {
+            var pc = PeerContext.Get(ctx);
+            var wire = await ctx.Request.ReadFromJsonAsync<ChatWireDto>(Json.Options, ctx.RequestAborted);
+            if (wire is null) return Results.BadRequest();
+            return chat.Receive(pc.ClientId, DisplayNames.Of(pc.User, pc.Name), wire, out var error) ? Results.NoContent()
+                : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 429);
+        });
+        g.MapPost("/chat/seen", async (HttpContext ctx, Social.Chat chat) =>
+        {
+            var seen = await ctx.Request.ReadFromJsonAsync<ChatSeenDto>(Json.Options, ctx.RequestAborted);
+            if (seen is null || seen.UpTo.Length is 0 or > 64) return Results.BadRequest();
+            chat.Seen(PeerContext.Get(ctx).ClientId, seen.UpTo);
+            return Results.NoContent();
+        });
+        g.MapPost("/chat/typing", (HttpContext ctx, Social.Chat chat) => { chat.Typing(PeerContext.Get(ctx).ClientId); return Results.NoContent(); });
+
         // ---- notes (see Social.Notes): read, write, vote, under the video's own access rule ----
         // The writer is the calling PC (its node id and name come from its certificate and announcements). Writes are
         // POSTs only: requests through a bridge (/p/via) or a reverse link pass GET, HEAD and POST.

@@ -1,0 +1,878 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Ocean.App.Services;
+using Ocean.Core;
+using Ocean.Core.Protocol;
+
+namespace Ocean.App.ViewModels;
+
+/// <summary>
+/// Chat with the other PCs (see the service's Social.Chat): the conversations (Library › Messages), the one docked
+/// beside the page (Message on a node), unread counts for the sidebar and the tray, and the corner notice while the
+/// window is away. The service keeps the messages; this only shows them.
+/// </summary>
+public sealed partial class ChatViewModel : ObservableObject
+{
+    private readonly MainViewModel _main;
+    private readonly Dictionary<string, ChatConversationVm> _convs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ChatThreadVm> _threads = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ChatNoticeVm> _notices = new(StringComparer.Ordinal);
+    private CancellationTokenSource? _reloadDebounce;
+
+    /// <summary>Conversations with something in them (and the one just started), newest first.</summary>
+    public ObservableCollection<ChatConversationVm> Conversations { get; } = new();
+    public ObservableCollection<PeerVm> Peers => _main.Peers;
+    public bool IsEmpty => Conversations.Count == 0;
+
+    /// <summary>Messages from others not read yet, all conversations together.</summary>
+    [ObservableProperty] private int _unread;
+    /// <summary>The conversation docked to the right of the page (null: none).</summary>
+    [ObservableProperty] private ChatThreadVm? _docked;
+    /// <summary>The Messages page's choice.</summary>
+    [ObservableProperty] private ChatConversationVm? _selectedConversation;
+    [ObservableProperty] private ChatThreadVm? _selected;
+    /// <summary>Ocean's window is shown and in front (set by the app).</summary>
+    [ObservableProperty] private bool _windowActive;
+
+    /// <summary>Docked beside the page; not on the Messages page (it is there already), not over a video played full screen.</summary>
+    public bool ShowDock => Docked is not null && _main.Nav != "messages" && !_main.Player.IsFullscreen;
+
+    /// <summary>Opens a corner notice (set by the app: <c>ChatNoticeWindow.Open</c>).</summary>
+    public Action<ChatNoticeVm>? ShowNotice { get; set; }
+    /// <summary>Brings Ocean's window forward (set by the app).</summary>
+    public Action? ShowWindow { get; set; }
+
+    public ChatViewModel(MainViewModel main)
+    {
+        _main = main;
+        Conversations.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
+        _main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(MainViewModel.Nav)) return;
+            OnPropertyChanged(nameof(ShowDock));
+            MarkVisibleRead();
+        };
+        _main.Player.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PlayerViewModel.IsFullscreen)) OnPropertyChanged(nameof(ShowDock)); };
+    }
+
+    // ------------------------------------------------------------------ loading
+
+    public async Task LoadAsync()
+    {
+        try
+        {
+            var list = await _main.Api.GetAsync<List<ChatConversationDto>>("/api/chat") ?? new();
+            var keep = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var dto in list)
+            {
+                var conv = Conv(dto.PeerId, dto.Name);
+                conv.Apply(dto);
+                keep.Add(dto.PeerId);
+            }
+            // gone on the service (deleted, or the service was reset): out of the list, unless it's the one open
+            foreach (var c in Conversations.Where(c => !keep.Contains(c.PeerId) && c != SelectedConversation && c.PeerId != Docked?.PeerId).ToList())
+                Conversations.Remove(c);
+            var sorted = _convs.Values.Where(c => keep.Contains(c.PeerId) || Conversations.Contains(c)).OrderByDescending(c => c.LastAt).ToList();
+            for (var i = 0; i < sorted.Count; i++)
+            {
+                var at = Conversations.IndexOf(sorted[i]);
+                if (at < 0) Conversations.Insert(i, sorted[i]);
+                else if (at != i) Conversations.Move(at, i);
+            }
+            Unread = list.Sum(c => c.Unread);
+            ApplyToPeers();
+            foreach (var t in _threads.Values) if (t.Loaded) await t.ReloadAsync();
+            MarkVisibleRead();
+        }
+        catch (Exception ex) { AppLog.Warn("Chat", "couldn't load the conversations", ex); }
+    }
+
+    /// <summary>States change in bursts (a PC back online delivers everything that waited): one list read for all.</summary>
+    private void ScheduleReload()
+    {
+        _reloadDebounce?.Cancel();
+        var cts = _reloadDebounce = new CancellationTokenSource();
+        _ = Task.Delay(700, cts.Token).ContinueWith(t =>
+        {
+            if (!t.IsCanceled) Application.Current?.Dispatcher.InvokeAsync(ReloadListAsync);
+        }, TaskScheduler.Default);
+    }
+
+    private async Task ReloadListAsync()
+    {
+        try
+        {
+            var list = await _main.Api.GetAsync<List<ChatConversationDto>>("/api/chat") ?? new();
+            foreach (var dto in list) if (_convs.TryGetValue(dto.PeerId, out var c)) c.Apply(dto);
+            Unread = list.Sum(c => c.Unread);
+            ApplyToPeers();
+        }
+        catch { }
+    }
+
+    /// <summary>The sidebar's speech badges and each conversation's node (name, online), after the node list changed.</summary>
+    public void ApplyToPeers()
+    {
+        foreach (var p in _main.Peers)
+        {
+            var conv = _convs.GetValueOrDefault(p.Id);
+            p.ChatUnread = conv?.Unread ?? 0;
+            conv?.SetPeer(p);
+        }
+        foreach (var c in _convs.Values)
+            if (c.Peer is { } had && !_main.Peers.Contains(had)) c.SetPeer(null);
+    }
+
+    // ------------------------------------------------------------------ events from the service
+
+    public void Handle(string type, string data)
+    {
+        var e = Json.Deserialize<ChatEventDto>(data);
+        if (e is null) return;
+        switch (type)
+        {
+            case "chat":
+                if (e.Message is { } m) OnMessage(e, m);
+                break;
+            case "chatState":
+                if (_threads.TryGetValue(e.PeerId, out var t) && e.Ids is { } ids) t.ApplyState(ids, e.State ?? "", e.Reason);
+                ScheduleReload();
+                break;
+            case "chatRead":
+                Unread = e.Unread;
+                if (_convs.TryGetValue(e.PeerId, out var read)) read.Unread = 0;
+                if (_threads.TryGetValue(e.PeerId, out var rt)) rt.MarkAllRead();
+                ApplyToPeers();
+                break;
+            case "chatTyping":
+                if (_threads.TryGetValue(e.PeerId, out var tt)) tt.ShowTyping();
+                if (_convs.TryGetValue(e.PeerId, out var tc)) tc.ShowTyping();
+                break;
+        }
+    }
+
+    private void OnMessage(ChatEventDto e, ChatMessageDto m)
+    {
+        var conv = Conv(e.PeerId, e.Name);
+        conv.SetLast(m);
+        if (!m.Mine && !m.Read) conv.Unread++;
+        else if (m.Mine && m.State == ChatStates.Waiting) conv.Waiting++;
+        conv.StopTyping();
+        var at = Conversations.IndexOf(conv);
+        if (at < 0) Conversations.Insert(0, conv);
+        else if (at > 0) Conversations.Move(at, 0);
+        Unread = e.Unread;
+        if (_threads.TryGetValue(e.PeerId, out var t)) t.Upsert(m);
+        ApplyToPeers();
+        if (m.Mine) return;
+        if (IsVisible(e.PeerId)) { _ = MarkReadAsync(conv); return; }
+        Notify(conv, m);
+    }
+
+    // ------------------------------------------------------------------ reading, notices
+
+    private bool IsVisible(string peerId) =>
+        WindowActive && ((ShowDock && Docked!.PeerId == peerId) || (_main.Nav == "messages" && Selected?.PeerId == peerId));
+
+    /// <summary>What can be seen now counts as read (the other PC is told if read receipts are on).</summary>
+    private void MarkVisibleRead()
+    {
+        foreach (var c in _convs.Values.Where(c => c.Unread > 0 && IsVisible(c.PeerId)).ToList()) _ = MarkReadAsync(c);
+        if (ShowDock) CloseNotice(Docked!.PeerId);
+        if (_main.Nav == "messages" && Selected is { } s) CloseNotice(s.PeerId);
+    }
+
+    private async Task MarkReadAsync(ChatConversationVm conv)
+    {
+        var had = conv.Unread;
+        conv.Unread = 0;
+        Unread = Math.Max(0, Unread - had);
+        ApplyToPeers();
+        CloseNotice(conv.PeerId);
+        try { await _main.Api.PostAsync($"/api/chat/{conv.PeerId}/read"); } catch { /* the next visit marks it */ }
+    }
+
+    private void Notify(ChatConversationVm conv, ChatMessageDto m)
+    {
+        if (conv.Muted) return;
+        if (_main.Calls.InCall) return; // the badge counts; nothing pops up over a call
+        var text = Preview(m);
+        if (WindowActive)
+        {
+            _main.Toast(conv.Name, text, "info", () => Open(conv.PeerId));
+            return;
+        }
+        if (_notices.TryGetValue(conv.PeerId, out var open)) { open.Add(text); return; }
+        var n = new ChatNoticeVm(this, conv, text);
+        _notices[conv.PeerId] = n;
+        n.Closed += () => { if (_notices.TryGetValue(conv.PeerId, out var x) && x == n) _notices.Remove(conv.PeerId); };
+        ShowNotice?.Invoke(n);
+    }
+
+    private void CloseNotice(string peerId)
+    {
+        if (_notices.TryGetValue(peerId, out var n)) n.Close();
+    }
+
+    public static string Preview(ChatMessageDto m)
+    {
+        var text = m.Text.ReplaceLineEndings(" ");
+        if (m.Video is { } v)
+        {
+            var card = v.AtSeconds is { } at ? $"▶ {Format.Duration(TimeSpan.FromSeconds(at))} in {v.Name}" : $"▶ {v.Name}";
+            text = text.Length > 0 ? $"{card}  ·  {text}" : card;
+        }
+        return text.Length > 160 ? text[..160].TrimEnd() + "…" : text;
+    }
+
+    partial void OnWindowActiveChanged(bool value) { if (value) MarkVisibleRead(); }
+
+    partial void OnDockedChanged(ChatThreadVm? value)
+    {
+        OnPropertyChanged(nameof(ShowDock));
+        if (value is not null) _ = value.EnsureLoadedAsync();
+        MarkVisibleRead();
+    }
+
+    partial void OnSelectedConversationChanged(ChatConversationVm? value)
+    {
+        var t = value is null ? null : Thread(value.PeerId);
+        if (Selected != t) Selected = t;
+    }
+
+    partial void OnSelectedChanged(ChatThreadVm? value)
+    {
+        if (value is not null)
+        {
+            if (SelectedConversation != value.Conversation) SelectedConversation = value.Conversation;
+            _ = value.EnsureLoadedAsync();
+        }
+        MarkVisibleRead();
+    }
+
+    // ------------------------------------------------------------------ opening
+
+    private ChatConversationVm Conv(string peerId, string? name = null)
+    {
+        if (!_convs.TryGetValue(peerId, out var c))
+        {
+            var peer = _main.Peers.FirstOrDefault(p => p.Id == peerId);
+            _convs[peerId] = c = new ChatConversationVm(peerId, name is { Length: > 0 } ? name : peer?.Label ?? ShortId(peerId), ChatPrefs.IsMuted(peerId));
+            c.SetPeer(peer);
+        }
+        else if (name is { Length: > 0 }) c.Name = name;
+        return c;
+    }
+
+    private static string ShortId(string id) => id.Length > 8 ? id[..8] : id;
+
+    public ChatThreadVm Thread(string peerId)
+    {
+        if (!_threads.TryGetValue(peerId, out var t)) _threads[peerId] = t = new ChatThreadVm(_main, this, Conv(peerId));
+        return t;
+    }
+
+    /// <summary>
+    /// The conversation with <paramref name="peerId"/>, where it is seen best: chosen on the Messages page when that is
+    /// the page, else docked beside whatever page is open (a node's videos, the player...). The cursor goes to the box.
+    /// </summary>
+    public void Open(string peerId)
+    {
+        var t = Thread(peerId);
+        if (_main.Nav == "messages")
+        {
+            if (!Conversations.Contains(t.Conversation)) Conversations.Insert(0, t.Conversation);
+            SelectedConversation = t.Conversation;
+        }
+        else Docked = t;
+        _ = t.EnsureLoadedAsync();
+        t.RequestFocus();
+        MarkVisibleRead();
+    }
+
+    [RelayCommand] private void MessagePeer(PeerVm? peer) { if (peer is not null) Open(peer.Id); }
+
+    [RelayCommand]
+    private void NewConversation(PeerVm? peer)
+    {
+        if (peer is null) return;
+        Open(peer.Id);
+    }
+
+    [RelayCommand] private void CloseDock() => Docked = null;
+
+    /// <summary>The docked conversation, on the Messages page instead (more room, every conversation beside it).</summary>
+    [RelayCommand]
+    private void OpenInMessages()
+    {
+        var t = Docked;
+        Docked = null;
+        _main.ShowMessages();
+        if (t is not null) Open(t.PeerId);
+    }
+
+    /// <summary>
+    /// A video (a moment of it, with <paramref name="at"/>) goes into the box of a conversation, to send with a few
+    /// words or as it is: the conversation open now, else the one with <paramref name="toPeerId"/>.
+    /// </summary>
+    public void Attach(string toPeerId, string ownerId, ItemVm item, double? at)
+    {
+        var video = new ChatVideoDto
+        {
+            OwnerId = ownerId, ItemId = item.Id, Name = item.Name, Size = item.Dto.Size, DurationMs = item.Dto.DurationMs,
+            AtSeconds = at is { } s ? Math.Max(0, Math.Round(s)) : null,
+        };
+        var target = (_main.Nav == "messages" ? Selected : null) ?? (ShowDock ? Docked : null) ?? Thread(toPeerId);
+        target.Attachment = video;
+        Open(target.PeerId);
+    }
+
+    /// <summary>Plays a video from a message: from the PC that shares it (or from my shares), at its moment if it has one.</summary>
+    public async Task PlayAsync(ChatVideoDto v)
+    {
+        var at = v.AtSeconds ?? 0;
+        try
+        {
+            if (v.OwnerId == _main.Status?.NodeId)
+            {
+                foreach (var share in _main.SharesVm.Shares.ToList())
+                {
+                    var items = await _main.Api.GetAsync<List<LocalItemDto>>($"/api/shares/{share.Id}/items") ?? new();
+                    if (items.FirstOrDefault(i => i.Id == v.ItemId) is not { } mine) continue;
+                    var local = new LocalItemVm(mine, _ => Task.FromResult<BitmapImage?>(null));
+                    if (local.IsPlayable) _main.Player.OpenLocal(local, share.Name, at);
+                    else _main.OpenLocalItem(local, share.Name);
+                    return;
+                }
+                _main.Toast("Not shared anymore", $"“{v.Name}” is no longer in your shares.", "warn");
+                return;
+            }
+            var peer = _main.Peers.FirstOrDefault(p => p.Id == v.OwnerId);
+            if (peer is null || !peer.Online)
+            {
+                _main.Toast($"{peer?.Label ?? "That PC"} is offline", $"“{v.Name}” plays from their PC: try again when it's back online.", "warn");
+                return;
+            }
+            var cat = await _main.Api.GetAsync<CatalogDto>($"/api/peers/{peer.Id}/catalog");
+            var shareOf = cat?.Shares.FirstOrDefault(s => s.Items.Any(i => i.Id == v.ItemId));
+            var dto = shareOf?.Items.First(i => i.Id == v.ItemId);
+            if (shareOf is null || dto is null)
+            {
+                _main.Toast("Not shared anymore", $"“{v.Name}” is no longer in {peer.Label}'s shares.", "warn", () => _main.SelectPeer(peer));
+                return;
+            }
+            if (dto.Lock is not null && !dto.Unlocked)
+            {
+                _main.SelectPeer(peer);
+                _main.Toast("Unlock to watch", $"“{v.Name}” is protected. Unlock it here, then press Play.", "info");
+                return;
+            }
+            _main.OpenItem(new ItemVm(dto, peer.Id, shareOf.Name, null), peer, null, at);
+        }
+        catch (Exception ex) { _main.Error($"Couldn't open “{v.Name}”", ex); }
+    }
+
+    /// <summary>Forgets a conversation on this PC (theirs keeps its copy).</summary>
+    public async Task DeleteAsync(ChatThreadVm t)
+    {
+        if (!await _main.Dialogs.ConfirmAsync("Delete this conversation?",
+                $"Your messages with {t.Conversation.Name} are removed from this PC. {t.Conversation.Name} keeps their copy.", "Delete", danger: true)) return;
+        try { await _main.Api.DeleteAsync($"/api/chat/{t.PeerId}"); }
+        catch (ApiException ex) when (ex.StatusCode == 404) { }
+        catch (Exception ex) { _main.Error("Couldn't delete the conversation", ex); return; }
+        if (Docked == t) Docked = null;
+        if (SelectedConversation == t.Conversation) SelectedConversation = null;
+        Conversations.Remove(t.Conversation);
+        _threads.Remove(t.PeerId);
+        _convs.Remove(t.PeerId);
+        CloseNotice(t.PeerId);
+        ApplyToPeers();
+    }
+
+    public void SetMuted(ChatConversationVm conv, bool muted)
+    {
+        conv.Muted = muted;
+        ChatPrefs.SetMuted(conv.PeerId, muted);
+        if (muted) CloseNotice(conv.PeerId);
+    }
+
+    // ------------------------------------------------------------------ time, as a conversation list shows it
+
+    public static string ListTime(DateTimeOffset t)
+    {
+        var local = t.ToLocalTime();
+        var today = DateTime.Today;
+        if (local.Date == today) return local.ToString("t", CultureInfo.CurrentCulture);
+        if (local.Date == today.AddDays(-1)) return "Yesterday";
+        if (local.Date > today.AddDays(-7)) return local.ToString("ddd", CultureInfo.CurrentCulture);
+        return local.Year == today.Year ? local.ToString("d MMM", CultureInfo.CurrentCulture) : local.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+    }
+
+    public static string DayTitle(DateTime day)
+    {
+        var today = DateTime.Today;
+        if (day == today) return "Today";
+        if (day == today.AddDays(-1)) return "Yesterday";
+        return day.Year == today.Year ? day.ToString("dddd, d MMMM", CultureInfo.CurrentCulture) : day.ToString("d MMMM yyyy", CultureInfo.CurrentCulture);
+    }
+}
+
+/// <summary>One conversation in the list: who, the last message, unread and waiting counts.</summary>
+public sealed partial class ChatConversationVm : ObservableObject
+{
+    private readonly DispatcherTimer _typing = new() { Interval = TimeSpan.FromSeconds(ChatLimits.TypingSeconds) };
+
+    public string PeerId { get; }
+    [ObservableProperty] private string _name;
+    [ObservableProperty] private PeerVm? _peer;
+    [ObservableProperty] private string _preview = "";
+    [ObservableProperty] private DateTimeOffset _lastAt;
+    [ObservableProperty] private int _unread;
+    /// <summary>My messages still waiting for that PC.</summary>
+    [ObservableProperty] private int _waiting;
+    [ObservableProperty] private bool _muted;
+    [ObservableProperty] private bool _typingNow;
+
+    public ChatConversationVm(string peerId, string name, bool muted)
+    {
+        PeerId = peerId; _name = name; _muted = muted;
+        _typing.Tick += (_, _) => StopTyping();
+    }
+
+    public string Label => Peer?.Label ?? Name;
+    public string Initials => Peer?.Initials ?? PeerVm.InitialsOf(Name, Name);
+    public bool Online => Peer?.Online == true;
+    public string WhenText => LastAt == default ? "" : ChatViewModel.ListTime(LastAt);
+    public string PreviewText => TypingNow ? "typing…" : Preview;
+    public string MuteMenu => Muted ? "Unmute" : "Mute notifications";
+
+    partial void OnNameChanged(string value) { OnPropertyChanged(nameof(Label)); OnPropertyChanged(nameof(Initials)); }
+    partial void OnLastAtChanged(DateTimeOffset value) => OnPropertyChanged(nameof(WhenText));
+    partial void OnPreviewChanged(string value) => OnPropertyChanged(nameof(PreviewText));
+    partial void OnTypingNowChanged(bool value) => OnPropertyChanged(nameof(PreviewText));
+    partial void OnMutedChanged(bool value) => OnPropertyChanged(nameof(MuteMenu));
+
+    public void SetPeer(PeerVm? p)
+    {
+        if (Peer == p) return;
+        if (Peer is not null) Peer.PropertyChanged -= OnPeerChanged;
+        Peer = p;
+        if (p is not null) p.PropertyChanged += OnPeerChanged;
+        OnPropertyChanged(nameof(Label)); OnPropertyChanged(nameof(Initials)); OnPropertyChanged(nameof(Online));
+    }
+
+    private void OnPeerChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PeerVm.Online)) OnPropertyChanged(nameof(Online));
+        if (e.PropertyName is nameof(PeerVm.Label) or nameof(PeerVm.User) or nameof(PeerVm.Name)) { OnPropertyChanged(nameof(Label)); OnPropertyChanged(nameof(Initials)); }
+    }
+
+    public void Apply(ChatConversationDto dto)
+    {
+        if (dto.Name.Length > 0) Name = dto.Name;
+        Unread = dto.Unread;
+        Waiting = dto.Waiting;
+        if (dto.Last is { } last) SetLast(last);
+    }
+
+    public void SetLast(ChatMessageDto m)
+    {
+        Preview = (m.Mine ? "You: " : "") + ChatViewModel.Preview(m);
+        LastAt = m.SentAt;
+    }
+
+    public void ShowTyping() { TypingNow = true; _typing.Stop(); _typing.Start(); }
+    public void StopTyping() { _typing.Stop(); TypingNow = false; }
+}
+
+/// <summary>An open conversation: its messages (the newest page, older ones on demand) and the box to write in.</summary>
+public sealed partial class ChatThreadVm : ObservableObject
+{
+    private const int PageSize = 80;
+    private readonly MainViewModel _main;
+    private readonly ChatViewModel _chat;
+    private readonly DispatcherTimer _typing = new() { Interval = TimeSpan.FromSeconds(ChatLimits.TypingSeconds) };
+    private DateTime _typingSent;
+
+    public ChatConversationVm Conversation { get; }
+    public string PeerId => Conversation.PeerId;
+    public ObservableCollection<ChatMessageVm> Messages { get; } = new();
+    public bool Loaded { get; private set; }
+
+    [ObservableProperty] private string _draft = "";
+    /// <summary>A video waiting in the box, to go with the next message.</summary>
+    [ObservableProperty] private ChatVideoDto? _attachment;
+    [ObservableProperty] private bool _typingNow;
+    [ObservableProperty] private bool _hasMore;
+    [ObservableProperty] private bool _loading;
+
+    /// <summary>The view puts the cursor in the box.</summary>
+    public event Action? FocusRequested;
+    /// <summary>The view goes to the newest message (<c>true</c>: even if the reader had scrolled up).</summary>
+    public event Action<bool>? ScrolledToEnd;
+    /// <summary>Older messages were put above: the view keeps what was on screen where it was.</summary>
+    public event Action? OlderInserted;
+
+    public ChatThreadVm(MainViewModel main, ChatViewModel chat, ChatConversationVm conv)
+    {
+        _main = main; _chat = chat; Conversation = conv;
+        _typing.Tick += (_, _) => { _typing.Stop(); TypingNow = false; };
+        conv.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ChatConversationVm.Online) or nameof(ChatConversationVm.Label)) { OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(Placeholder)); }
+            if (e.PropertyName is nameof(ChatConversationVm.Muted)) OnPropertyChanged(nameof(MuteMenu));
+        };
+    }
+
+    public string StatusText => TypingNow ? "typing…" : Conversation.Online ? "Online" : "Offline  ·  messages wait on this PC until they're back";
+    public string Placeholder => $"Message {Conversation.Label}";
+    public string MuteMenu => Conversation.Muted ? "Unmute notifications" : "Mute notifications";
+    public string AttachmentText => Attachment is not { } v ? "" : v.AtSeconds is { } at ? $"{v.Name}  ·  from {Format.Duration(TimeSpan.FromSeconds(at))}" : v.Name;
+    public bool HasAttachment => Attachment is not null;
+    public bool CanSend => Draft.Trim().Length > 0 || Attachment is not null;
+    public bool IsEmpty => Loaded && Messages.Count == 0;
+
+    partial void OnTypingNowChanged(bool value) => OnPropertyChanged(nameof(StatusText));
+    partial void OnAttachmentChanged(ChatVideoDto? value) { OnPropertyChanged(nameof(AttachmentText)); OnPropertyChanged(nameof(HasAttachment)); OnPropertyChanged(nameof(CanSend)); }
+
+    partial void OnDraftChanged(string value)
+    {
+        OnPropertyChanged(nameof(CanSend));
+        // "typing…" on their side: told at most every 3 s while I write, never kept
+        if (value.Trim().Length == 0 || !Conversation.Online || DateTime.UtcNow - _typingSent < TimeSpan.FromSeconds(3)) return;
+        _typingSent = DateTime.UtcNow;
+        _ = TellTypingAsync();
+    }
+
+    private async Task TellTypingAsync()
+    {
+        try { await _main.Api.PostAsync($"/api/chat/{PeerId}/typing"); } catch { /* only a hint */ }
+    }
+
+    public void RequestFocus() => FocusRequested?.Invoke();
+
+    public async Task EnsureLoadedAsync()
+    {
+        if (Loaded || Loading) return;
+        await ReloadAsync();
+    }
+
+    public async Task ReloadAsync()
+    {
+        Loading = true;
+        try
+        {
+            var list = await _main.Api.GetAsync<List<ChatMessageDto>>($"/api/chat/{PeerId}?limit={PageSize}") ?? new();
+            Messages.Clear();
+            foreach (var m in list) Messages.Add(new ChatMessageVm(_main, _chat, m));
+            HasMore = list.Count >= PageSize;
+            Loaded = true;
+            Regroup();
+            OnPropertyChanged(nameof(IsEmpty));
+            ScrolledToEnd?.Invoke(true);
+        }
+        catch (Exception ex) { AppLog.Warn("Chat", "couldn't load a conversation", ex); }
+        finally { Loading = false; }
+    }
+
+    [RelayCommand]
+    private async Task LoadOlder()
+    {
+        if (Loading || Messages.Count == 0) return;
+        Loading = true;
+        try
+        {
+            var list = await _main.Api.GetAsync<List<ChatMessageDto>>($"/api/chat/{PeerId}?before={Messages[0].Id}&limit={PageSize}") ?? new();
+            for (var i = 0; i < list.Count; i++) Messages.Insert(i, new ChatMessageVm(_main, _chat, list[i]));
+            HasMore = list.Count >= PageSize;
+            Regroup();
+            OlderInserted?.Invoke();
+        }
+        catch (Exception ex) { _main.Error("Couldn't load earlier messages", ex); }
+        finally { Loading = false; }
+    }
+
+    /// <summary>A message written here or arriving: added once (the answer to Send and its event may come in either order).</summary>
+    public void Upsert(ChatMessageDto dto)
+    {
+        if (!Loaded) return; // read with the rest when it is opened
+        if (TypingNow && !dto.Mine) { _typing.Stop(); TypingNow = false; }
+        for (var i = Messages.Count - 1; i >= 0 && i >= Messages.Count - 50; i--)
+            if (Messages[i].Id == dto.Id) { Messages[i].Apply(dto); return; }
+        Messages.Add(new ChatMessageVm(_main, _chat, dto));
+        Regroup();
+        OnPropertyChanged(nameof(IsEmpty));
+        ScrolledToEnd?.Invoke(dto.Mine);
+    }
+
+    public void ApplyState(List<string> ids, string state, string? reason)
+    {
+        var set = ids.ToHashSet(StringComparer.Ordinal);
+        foreach (var m in Messages) if (set.Contains(m.Id)) { m.State = state; m.Reason = reason; }
+        Regroup();
+    }
+
+    public void MarkAllRead() { foreach (var m in Messages) m.Read = true; }
+
+    public void ShowTyping() { TypingNow = true; _typing.Stop(); _typing.Start(); }
+
+    /// <summary>Day lines, messages run together by the same writer, and where "Delivered / Seen" shows (the last of mine).</summary>
+    private void Regroup()
+    {
+        ChatMessageVm? prev = null;
+        ChatMessageVm? lastMine = null;
+        foreach (var m in Messages)
+        {
+            var day = m.SentAt.ToLocalTime().Date;
+            var newDay = prev is null || prev.SentAt.ToLocalTime().Date != day;
+            m.DayText = newDay ? ChatViewModel.DayTitle(day) : null;
+            m.Grouped = !newDay && prev!.Mine == m.Mine && m.SentAt - prev.SentAt < TimeSpan.FromMinutes(5);
+            if (m.Mine) lastMine = m;
+            prev = m;
+        }
+        foreach (var m in Messages) m.IsLastMine = m == lastMine;
+    }
+
+    [RelayCommand]
+    private async Task Send()
+    {
+        var text = Draft.Trim();
+        var video = Attachment;
+        if (text.Length == 0 && video is null) return;
+        if (text.Length > ChatLimits.MaxLength)
+        {
+            _main.Toast("Message too long", $"A message can be at most {ChatLimits.MaxLength:N0} characters; this one has {text.Length:N0}.", "warn");
+            return;
+        }
+        Draft = ""; Attachment = null;
+        try
+        {
+            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Text = text, Video = video });
+            if (m is not null) Upsert(m);
+        }
+        catch (Exception ex)
+        {
+            // nothing is lost: what was written goes back in the box
+            if (Draft.Length == 0) Draft = text;
+            Attachment ??= video;
+            _main.Error("Couldn't send the message", ex);
+        }
+    }
+
+    /// <summary>Sends without the box (a reply from the corner notice); replying means what came was read.</summary>
+    public async Task SendDirectAsync(string text)
+    {
+        var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Text = text });
+        if (m is not null) Upsert(m);
+        try { await _main.Api.PostAsync($"/api/chat/{PeerId}/read"); } catch { }
+    }
+
+    [RelayCommand] private void RemoveAttachment() => Attachment = null;
+    [RelayCommand] private void ToggleMute() => _chat.SetMuted(Conversation, !Conversation.Muted);
+    [RelayCommand] private Task Delete() => _chat.DeleteAsync(this);
+    [RelayCommand] private void OpenPeer() { if (Conversation.Peer is { } p) _main.SelectPeer(p); }
+}
+
+/// <summary>One message as a conversation shows it.</summary>
+public sealed partial class ChatMessageVm : ObservableObject
+{
+    private readonly MainViewModel _main;
+    private readonly ChatViewModel _chat;
+
+    public string Id { get; }
+    public bool Mine { get; }
+    public string Text { get; private set; }
+    public DateTimeOffset SentAt { get; }
+    public ChatVideoDto? Video { get; }
+
+    [ObservableProperty] private string _state;
+    [ObservableProperty] private string? _reason;
+    [ObservableProperty] private bool _read;
+    [ObservableProperty] private string? _dayText;
+    [ObservableProperty] private bool _grouped;
+    [ObservableProperty] private bool _isLastMine;
+    [ObservableProperty] private BitmapImage? _thumb;
+
+    public ChatMessageVm(MainViewModel main, ChatViewModel chat, ChatMessageDto dto)
+    {
+        _main = main; _chat = chat;
+        Id = dto.Id; Mine = dto.Mine; Text = dto.Text; SentAt = dto.SentAt; Video = dto.Video;
+        _state = dto.State; _reason = dto.Reason; _read = dto.Read;
+        if (Video is not null) _ = LoadThumbAsync();
+    }
+
+    public void Apply(ChatMessageDto dto) { State = dto.State; Reason = dto.Reason; Read = dto.Read; }
+
+    public bool HasText => Text.Length > 0;
+    public string TimeText => SentAt.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
+    public string FullTime => SentAt.ToLocalTime().ToString("f", CultureInfo.CurrentCulture);
+    public bool IsWaiting => Mine && State == ChatStates.Waiting;
+    /// <summary>Under my last message: Delivered / Seen; under every waiting one: why it waits.</summary>
+    public bool ShowState => Mine && (IsWaiting || IsLastMine);
+    public string StateText => State switch
+    {
+        ChatStates.Waiting => Reason switch
+        {
+            "offline" => "Waiting  ·  goes when they're online",
+            "unreachable" => "Waiting  ·  can't reach their PC right now",
+            "old" => "Waiting  ·  their Ocean needs an update for messages",
+            _ => "Sending…",
+        },
+        ChatStates.Delivered => "Delivered",
+        ChatStates.Seen => "Seen",
+        _ => "",
+    };
+
+    partial void OnStateChanged(string value) { OnPropertyChanged(nameof(StateText)); OnPropertyChanged(nameof(IsWaiting)); OnPropertyChanged(nameof(ShowState)); }
+    partial void OnReasonChanged(string? value) => OnPropertyChanged(nameof(StateText));
+    partial void OnIsLastMineChanged(bool value) => OnPropertyChanged(nameof(ShowState));
+
+    public bool HasVideo => Video is not null;
+    public bool HasMoment => Video?.AtSeconds is not null;
+    public string MomentText => Video?.AtSeconds is { } at ? "▶ " + Format.Duration(TimeSpan.FromSeconds(at)) : "";
+    public string VideoDuration => Video?.DurationMs is { } ms and > 0 ? Format.Duration(ms) : "";
+    public string VideoMeta
+    {
+        get
+        {
+            if (Video is not { } v) return "";
+            var owner = v.OwnerId == _main.Status?.NodeId ? "Your shares" : _main.Peers.FirstOrDefault(p => p.Id == v.OwnerId)?.Label ?? "Another PC";
+            return v.Size > 0 ? $"{owner}  ·  {Format.Bytes(v.Size)}" : owner;
+        }
+    }
+    public string VideoTip => HasMoment ? $"Play from {MomentText[2..]}" : "Play";
+
+    private async Task LoadThumbAsync()
+    {
+        if (Video is not { } v) return;
+        try
+        {
+            var path = v.OwnerId == _main.Status?.NodeId ? _main.Api.LocalThumbPath(v.ItemId) : _main.Api.PeerThumbPath(v.OwnerId, v.ItemId);
+            Thumb = await _main.Thumbs.GetAsync(path);
+        }
+        catch { /* the card shows without a picture */ }
+    }
+
+    [RelayCommand] private Task Play() => Video is null ? Task.CompletedTask : _chat.PlayAsync(Video);
+    [RelayCommand] private void Copy() { try { Clipboard.SetText(Text); } catch { } }
+}
+
+/// <summary>
+/// The corner notice for a message while Ocean's window is away: who, what (the last few), a box to reply without
+/// opening Ocean, Open and Mute. It goes by itself after a while unless the mouse is on it or a reply is being written.
+/// </summary>
+public sealed partial class ChatNoticeVm : ObservableObject
+{
+    private static readonly TimeSpan ShownFor = TimeSpan.FromSeconds(14);
+    private readonly ChatViewModel _chat;
+    private readonly DispatcherTimer _timer = new() { Interval = ShownFor };
+    private bool _hot;
+
+    public ChatConversationVm Conversation { get; }
+    public ObservableCollection<string> Lines { get; } = new();
+    [ObservableProperty] private string _reply = "";
+    [ObservableProperty] private bool _sending;
+
+    public event Action? CloseRequested;
+    public event Action? Closed;
+    public bool IsClosed { get; private set; }
+
+    public ChatNoticeVm(ChatViewModel chat, ChatConversationVm conv, string first)
+    {
+        _chat = chat; Conversation = conv;
+        Lines.Add(first);
+        _timer.Tick += (_, _) => { _timer.Stop(); if (!Hot) Close(); };
+        _timer.Start();
+    }
+
+    public string Title => Conversation.Label;
+    public string Placeholder => $"Reply to {Conversation.Label}";
+
+    /// <summary>The mouse is on it, or a reply is being written: it stays.</summary>
+    public bool Hot
+    {
+        get => _hot || Reply.Length > 0;
+        set { _hot = value; if (!Hot) { _timer.Stop(); _timer.Start(); } }
+    }
+
+    public void Add(string line)
+    {
+        Lines.Add(line);
+        while (Lines.Count > 3) Lines.RemoveAt(0);
+        _timer.Stop(); _timer.Start();
+    }
+
+    [RelayCommand]
+    private async Task SendReply()
+    {
+        var text = Reply.Trim();
+        if (text.Length == 0 || Sending) return;
+        Sending = true;
+        try
+        {
+            await _chat.Thread(Conversation.PeerId).SendDirectAsync(text);
+            Reply = "";
+            Close();
+        }
+        catch (Exception ex) { AppLog.Warn("Chat", "a reply from the notice failed", ex); }
+        finally { Sending = false; }
+    }
+
+    [RelayCommand]
+    private void Open()
+    {
+        Close();
+        _chat.ShowWindow?.Invoke();
+        _chat.Open(Conversation.PeerId);
+    }
+
+    [RelayCommand]
+    private void Mute()
+    {
+        _chat.SetMuted(Conversation, true);
+        Close();
+    }
+
+    [RelayCommand]
+    public void Close()
+    {
+        if (IsClosed) return;
+        IsClosed = true;
+        _timer.Stop();
+        CloseRequested?.Invoke();
+        Closed?.Invoke();
+    }
+}
+
+/// <summary>This Windows user's chat choices: which conversations are muted (%LocalAppData%\Ocean\chat.json).</summary>
+public static class ChatPrefs
+{
+    private sealed class Data { public List<string> Muted { get; set; } = new(); }
+
+    private static readonly string FilePath =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ocean", "chat.json");
+    private static Data? _data;
+
+    private static Data Load()
+    {
+        if (_data is not null) return _data;
+        try { _data = File.Exists(FilePath) ? Json.Deserialize<Data>(File.ReadAllText(FilePath)) : null; } catch { _data = null; }
+        return _data ??= new Data();
+    }
+
+    public static bool IsMuted(string peerId) => Load().Muted.Contains(peerId);
+
+    public static void SetMuted(string peerId, bool muted)
+    {
+        var d = Load();
+        d.Muted.Remove(peerId);
+        if (muted) d.Muted.Add(peerId);
+        try { Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!); File.WriteAllText(FilePath, Json.Serialize(d)); }
+        catch (Exception ex) { AppLog.Warn("Chat", "couldn't save the muted conversations", ex); }
+    }
+}

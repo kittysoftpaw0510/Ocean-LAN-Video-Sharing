@@ -148,6 +148,8 @@ public partial class MainViewModel : ObservableObject
     public RecordViewModel Record { get; }
     /// <summary>Calls (Zoom, Teams, Meet…): the offer to record one, and what happens to it when the call ends.</summary>
     public CallsViewModel Calls { get; }
+    /// <summary>Chat with the other PCs: Library › Messages, the conversation docked beside a page, the corner notice.</summary>
+    public ChatViewModel Chat { get; }
     public HomeViewModel Home { get; } = new();
     /// <summary>My multicast (null when none) and the one I'm watching (null when none).</summary>
     [ObservableProperty] private MyCastDto? _myCast;
@@ -183,6 +185,7 @@ public partial class MainViewModel : ObservableObject
         Screen = new ScreenViewModel(api, this);
         Record = new RecordViewModel(this);
         Calls = new CallsViewModel(this);
+        Chat = new ChatViewModel(this);
         // updates wait while a video plays: what was held back (a notice, an install) happens once it is closed
         Player.PropertyChanged += (_, e) =>
         {
@@ -213,6 +216,7 @@ public partial class MainViewModel : ObservableObject
         await DownloadsVm.LoadAsync();
         await SettingsVm.LoadAsync();
         await LoadPendingAsync();
+        await Chat.LoadAsync();
         StartEventLoop();
         _ = LoadUpdateAsync();
         AppLog.Info("Main", $"ready: {Peers.Count} nodes known ({Peers.Count(p => p.Online)} online)");
@@ -448,6 +452,7 @@ public partial class MainViewModel : ObservableObject
         await SharesVm.LoadAsync();
         await DownloadsVm.LoadAsync();
         await LoadPendingAsync();
+        await Chat.LoadAsync();
     }
 
     public void Shutdown() { Record.Shutdown(); Screen.Shutdown(); _eventsCts?.Cancel(); }
@@ -688,6 +693,12 @@ public partial class MainViewModel : ObservableObject
                     }
                     break;
                 }
+                case "chat":
+                case "chatState":
+                case "chatRead":
+                case "chatTyping":
+                    Chat.Handle(type, data);
+                    break;
                 case "castSchedule":
                     SharesVm.ApplySchedule(Json.Deserialize<CastScheduleDto>(data));
                     break;
@@ -821,6 +832,7 @@ public partial class MainViewModel : ObservableObject
             UpdateStatusText();
             RefreshLive();
             ScheduleTopRefresh();
+            Chat.ApplyToPeers();
         }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
     }
@@ -1332,6 +1344,7 @@ public partial class MainViewModel : ObservableObject
         else if (back.Value.Page is SharesViewModel) ShowShares();
         else if (back.Value.Page is DownloadsViewModel) ShowDownloads();
         else if (back.Value.Page is SettingsViewModel) ShowSettings();
+        else if (back.Value.Page is ChatViewModel) ShowMessages();
         else ShowHome();
     }
 
@@ -1430,6 +1443,7 @@ public partial class MainViewModel : ObservableObject
         LastPlayedStore.Save(null);
     }
     [RelayCommand] public void ShowShares() { SelectedPeer = null; Nav = "shares"; Page = SharesVm; }
+    [RelayCommand] public void ShowMessages() { SelectedPeer = null; Nav = "messages"; Page = Chat; }
     [RelayCommand] public void ShowDownloads() { SelectedPeer = null; Nav = "downloads"; Page = DownloadsVm; }
     [RelayCommand] public void ShowSettings() { SelectedPeer = null; Nav = "settings"; _ = SettingsVm.LoadAsync(); Page = SettingsVm; }
     [RelayCommand] private void ClearSearch() => SearchText = "";

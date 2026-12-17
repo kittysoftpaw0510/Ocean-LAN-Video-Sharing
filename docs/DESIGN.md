@@ -298,6 +298,7 @@ and the requester polls `GET /p/access/{requestId}` every 2 s.
 | POST | `/p/cast/{id}/join`, `/beat`, `/leave`; GET `/state` | multicast: join (key + group), heartbeat with stats (returns the host's state), leave |
 | POST | `/p/screen/ask`, `/answer`, `/ready`, `/cancel` | screen sharing: "show me your screen" / "may I show you mine?" / "look at my screen", the answer, "I share now: watch here", taking a question back |
 | POST | `/p/screen/{id}/join`, `/beat`, `/leave`; GET `/stream?from=` | screen sharing: join (key, size, where packets go), report in, leave; the stream itself for whatever UDP didn't bring |
+| POST | `/p/chat`, `/p/chat/seen`, `/p/chat/typing` | chat: a message (`ChatWireDto`), "read up to this one", "typing"; the sender is the calling PC |
 | GET | `/p/neighbors` | nodes this node hears directly, its load and a revision (304 when unchanged); empty when bridging is off |
 | GET/HEAD/POST | `/p/via/{nodeId}/p/…` | carry a signed request on to a node the caller can't reach |
 
@@ -718,6 +719,36 @@ the number travels, as `ItemDto.NoteCount` in the catalog (a change bumps the ca
   (votes, a fresh note lifted a little), Newest or By moment; 30 at a time; long notes folded; read again every 20 s
   while shown.
 
+## Chat (`Ocean.Service.Social.Chat`, app: `ChatViewModel`, `ChatView`, `ChatThreadView`, `ChatNoticeWindow`)
+
+One-to-one messages between two PCs. A conversation lives on those two PCs only (`chat\{node}.json` on each), never
+on a third one: no server, no broadcast. What is written to a PC that is offline waits on the writer's PC and goes by
+itself when that PC is back.
+
+- Peer API, POSTs only (they pass bridges and reverse links): `/p/chat` `{id, text, sentAt, video?}`, `/p/chat/seen`
+  `{upTo}`, `/p/chat/typing`. The sender is the calling PC (its certificate), never the request. The id is the
+  writer's: a message delivered twice is kept once. The writer's clock is trusted only up to "now".
+- Delivery (`Chat.DeliverAsync`): one pass per PC at a time, oldest first, stopping at the first that can't go; every
+  waiting message carries why (`offline`, `unreachable`, `old` = a 404 from an Ocean without chat). Tried again when
+  the PC appears, comes back online or changes version (2 s later, its addresses settle), and every minute.
+- States of mine: `waiting` → `delivered` → `seen`. "Seen" comes from the reader's PC when its user opens the
+  conversation with the window in front, unless they turned read receipts off (Settings › Read receipts,
+  `ChatReadReceipts`); then mine stay "Delivered". Typing is told at most every 3 s and never kept (shown 6 s).
+- Limits (`ChatLimits`): 4000 characters, 5000 messages per conversation (the oldest go), 30 messages per PC per 10 s
+  taken in (beyond: 429). Line breaks kept (at most two in a row), control characters dropped.
+- A message may carry a video (`ChatVideoDto`: owner, item, name, size, length) and a moment of it (`atSeconds`): a
+  card that plays from the PC that shares it, at that moment, under that video's own access rule (a locked one asks
+  to be unlocked on the owner's page). From a video's menu ("Send in a message") and the player ("Share this moment").
+- Local API: `GET /api/chat` (conversations), `GET /api/chat/{peer}?before=&limit=`, `POST /api/chat/{peer}`
+  `{text, video?}`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `DELETE /api/chat/{peer}` (this
+  PC's copy only). Events: `chat` (a message, either way), `chatState`, `chatRead`, `chatTyping`; each carries the
+  unread total.
+- App: Library › Messages (every conversation, newest first; New writes to any node) and the conversation docked to
+  the right of any page, beside the player too (Message on a node's page or its menu). Unread messages: a blue badge
+  on Messages, on the node in the list and on the tray icon. A message while the window is away: Ocean's own notice
+  bottom right, with a reply box, Open and Mute (muted conversations, `%LocalAppData%\Ocean\chat.json`, only count);
+  in front but elsewhere: a toast. Nothing pops up during a call (`CallsViewModel.InCall`), the badge still counts.
+
 ## User pictures (`Ocean.Service.State.AvatarStore`, app: `Services.Avatars`, `Controls.AvatarView`, `AvatarCropWindow`)
 
 - The app makes the picture: a photo (EXIF orientation applied, at most 1600 px a side) dragged and zoomed under a
@@ -913,6 +944,7 @@ local.token      UI ↔ service secret
 grants.json      issued grants (owner side)
 peers.json       last-visit times and grants we hold (browsing side)
 downloads.json   download jobs
+chat/            one conversation per PC (<node>.json): the messages, theirs and mine, and what waits
 votes.json       votes on my videos (voter id -> vote, time); my-votes.json  my votes on others' videos (+ pending)
 updates/         downloaded installer of a newer version
 catalog/         per-share item index + version

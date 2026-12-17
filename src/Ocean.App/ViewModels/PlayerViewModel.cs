@@ -45,6 +45,16 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>Downloading applies to another node's video, not to one of my own.</summary>
     public bool CanDownload => Peer is not null;
     partial void OnPeerChanged(PeerVm? value) => OnPropertyChanged(nameof(CanDownload));
+    /// <summary>
+    /// "Share this moment": the video, from where it is now, goes into a conversation's box (the one open beside the
+    /// player, else the one with the PC it plays from). Another node's video only.
+    /// </summary>
+    [RelayCommand]
+    private void ShareMoment()
+    {
+        if (Item is null || Peer is null) return;
+        _main.Chat.Attach(Peer.Id, Peer.Id, Item, PositionSeconds);
+    }
     [ObservableProperty] private string? _url;
     [ObservableProperty] private string _title = "";
     [ObservableProperty] private string _subtitle = "";

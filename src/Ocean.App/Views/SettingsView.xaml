@@ -256,6 +256,15 @@
                                 </StackPanel>
                                 <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding NotifyNewVideos}"/>
                             </Grid>
+                            <Border Style="{StaticResource Divider}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Read receipts" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Let people see when you've read their messages. Off: they only see that a message arrived." Style="{StaticResource RowHint}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding ChatReadReceipts}" AutomationProperties.Name="Read receipts"/>
+                            </Grid>
                         </StackPanel>
                     </Border>
 

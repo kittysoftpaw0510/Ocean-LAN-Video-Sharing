@@ -50,6 +50,8 @@ public sealed class ServiceConfig
     public int NewDays { get; set; } = 3;
     public int MaxConcurrentDownloads { get; set; } = 2;
     public bool NotifyNewVideos { get; set; } = true;
+    /// <summary>Tell the people I chat with when I have read their messages.</summary>
+    public bool ChatReadReceipts { get; set; } = true;
     /// <summary>How long a node that went offline stays listed (with its last known shares).</summary>
     public int OfflineKeepHours { get; set; } = 24;
     /// <summary>Let other PCs connect on networks Windows marks as Public (the service manages the firewall rule).</summary>

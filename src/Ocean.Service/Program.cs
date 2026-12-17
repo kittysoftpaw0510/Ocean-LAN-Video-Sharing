@@ -99,6 +99,7 @@ builder.Services.AddSingleton<UploadBoard>();
 builder.Services.AddSingleton<Ocean.Service.Peers.ReadAhead>();
 builder.Services.AddSingleton<Ocean.Service.Social.Ratings>();
 builder.Services.AddSingleton<Ocean.Service.Social.Notes>();
+builder.Services.AddSingleton<Ocean.Service.Social.Chat>();
 builder.Services.AddSingleton<Ocean.Service.Social.MyVotes>();
 builder.Services.AddSingleton<Ocean.Service.Social.TopList>();
 builder.Services.AddSingleton<Ocean.Service.Social.NetSearch>();
@@ -281,6 +282,7 @@ app.Services.GetRequiredService<Ocean.Service.Screen.ScreenHost>();  // puts the
 app.Services.GetRequiredService<Ocean.Service.Screen.ScreenAsks>();  // times out screen requests
 app.Services.GetRequiredService<Ocean.Service.Social.Ratings>();     // puts the votes on my videos in my catalog
 app.Services.GetRequiredService<Ocean.Service.Social.Notes>();       // puts the number of notes on my videos in my catalog
+app.Services.GetRequiredService<Ocean.Service.Social.Chat>();        // delivers messages that waited for a PC as soon as it is back
 app.Services.GetRequiredService<AvatarStore>();                       // puts my picture's fingerprint in my catalog
 
 log.LogInformation("Ocean {Version} starting as {Mode}; node {Node} ({Name}); data {Dir}; local {Local}, peers {Peer}, discovery {Disc}",

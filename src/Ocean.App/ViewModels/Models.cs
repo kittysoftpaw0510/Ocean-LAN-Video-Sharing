@@ -40,6 +40,8 @@ public partial class PeerVm : ObservableObject
     [ObservableProperty] private string _host = "";
     [ObservableProperty] private string _address = "";
     [ObservableProperty] private int _newCount;
+    /// <summary>Its messages to me not read yet (the blue speech badge).</summary>
+    [ObservableProperty] private int _chatUnread;
     [ObservableProperty] private int _itemCount;
     [ObservableProperty] private int _shareCount;
     [ObservableProperty] private bool _catalogLoaded;

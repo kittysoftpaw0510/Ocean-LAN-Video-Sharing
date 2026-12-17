@@ -146,6 +146,10 @@ public partial class BrowseViewModel : ObservableObject
         _main.OpenNotes(Peer.Id, item.Id, item.Name, Peer.Label, item.NoteCount, item.SetNoteCount);
     }
     [RelayCommand] private Task VoteDown(ItemVm? item) => VoteAsync(item, -1);
+    /// <summary>Talk to this PC: the conversation docks beside its videos.</summary>
+    [RelayCommand] private void Message() => _main.Chat.Open(Peer.Id);
+    /// <summary>The video goes into a conversation's box (the one open, else the one with this PC) to send.</summary>
+    [RelayCommand] private void SendInChat(ItemVm? item) { if (item is not null) _main.Chat.Attach(Peer.Id, Peer.Id, item, null); }
 
     /// <summary>Thumbs up/down; the same button again takes the vote back.</summary>
     private Task VoteAsync(ItemVm? item, int vote)

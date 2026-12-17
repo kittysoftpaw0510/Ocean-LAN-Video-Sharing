@@ -42,8 +42,8 @@ public sealed partial class CallsViewModel : ObservableObject, IDisposable
             if (--_keepLeft <= 0) { Keep(auto: true); return; }
             if (_keep is { } k) k.Detail = KeepDetail();
         };
-        _watcher.Started += c => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => OnStarted(c));
-        _watcher.Ended += c => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => OnEnded(c));
+        _watcher.Started += c => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { _calls.Add(c.Id); InCall = true; OnStarted(c); });
+        _watcher.Ended += c => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { _calls.Remove(c.Id); InCall = _calls.Count > 0; OnEnded(c); });
         // stopped some other way (the recording bar, the tray) while the call goes on: the banner goes with it
         _main.Record.PropertyChanged += (_, e) =>
         {
@@ -52,6 +52,12 @@ public sealed partial class CallsViewModel : ObservableObject, IDisposable
             if (e.PropertyName == nameof(RecordViewModel.ElapsedText) && Recording) Elapsed = "  " + _main.Record.ElapsedText;
         };
     }
+
+    /// <summary>
+    /// A call is on (whether or not recording it was offered): chat notices wait meanwhile, only the badge counts.
+    /// </summary>
+    [ObservableProperty] private bool _inCall;
+    private readonly HashSet<string> _calls = new();
 
     /// <summary>Opens a notice (set by the app: <c>CallPromptWindow.Open</c>).</summary>
     public Action<CallPromptVm>? ShowPrompt { get; set; }

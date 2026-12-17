@@ -105,6 +105,10 @@
                       ToolTip="What others noted about this video; vote on notes or leave your own">
                 <MenuItem.Icon><TextBlock Text="&#xE8BD;" Style="{StaticResource Icon}"/></MenuItem.Icon>
             </MenuItem>
+            <MenuItem Header="Send in a message" Command="{Binding PlacementTarget.Tag.SendInChatCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"
+                      ToolTip="Puts it in the conversation open beside the page (else the one with this PC), to send with a few words">
+                <MenuItem.Icon><TextBlock Text="&#xE8F2;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+            </MenuItem>
             <MenuItem Header="{Binding LikeMenu}" Visibility="{Binding CanVote, Converter={StaticResource BoolToVis}}"
                       Command="{Binding PlacementTarget.Tag.VoteUpCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}">
                 <MenuItem.Icon><TextBlock Text="&#xE8E1;" Style="{StaticResource Icon}"/></MenuItem.Icon>
@@ -433,6 +437,17 @@
                     <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#042F2E"><Run Text="{Binding NewCount, Mode=OneWay}"/><Run Text=" new"/></TextBlock>
                 </Border>
                 <Button Content="Mark all seen" Style="{StaticResource BtnGhost}" Command="{Binding MarkSeenCommand}" Visibility="{Binding NewCount, Converter={StaticResource CountToVis}}"/>
+                <!-- talk to this PC: the conversation docks to the right, beside its videos -->
+                <Button Command="{Binding MessageCommand}" Margin="6,0,0,0" ToolTip="Write to them; if they're offline, it waits and goes when they're back" AutomationProperties.Name="Message">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8F2;" Style="{StaticResource Icon}" FontSize="13" Margin="0,1,7,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Message" VerticalAlignment="Center"/>
+                        <Border Style="{StaticResource Badge}" Background="{StaticResource Blue}" Margin="7,0,0,0" Padding="5,0"
+                                Visibility="{Binding Peer.ChatUnread, Converter={StaticResource CountToVis}}">
+                            <TextBlock Text="{Binding Peer.ChatUnread}" FontSize="10" FontWeight="Bold" Foreground="#0A1120"/>
+                        </Border>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource BtnIcon}" ToolTip="Refresh" Command="{Binding RefreshCommand}" Margin="4,0,0,0" AutomationProperties.Name="Refresh">
                     <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" FontSize="15" c:Spin.IsSpinning="{Binding IsLoading}"/>
                 </Button>

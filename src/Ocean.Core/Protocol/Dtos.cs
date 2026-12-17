@@ -440,6 +440,8 @@ public sealed class SettingsDto
     public int NewDays { get; set; }
     public int MaxConcurrentDownloads { get; set; }
     public bool NotifyNewVideos { get; set; }
+    /// <summary>Tell the people I chat with when I have read their messages.</summary>
+    public bool ChatReadReceipts { get; set; } = true;
     public int OfflineKeepHours { get; set; } = 24;
     public bool AllowPublicNetworks { get; set; } = true;
     /// <summary>Let PCs that have no network path to each other reach each other through this one.</summary>

@@ -145,6 +145,9 @@
                             <TextBlock Text="{Binding NotesButtonText}" FontFamily="{StaticResource UiFont}" FontSize="13" Margin="6,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
+                    <!-- this video, from where it is now, into a conversation (docked beside the player) -->
+                    <Button Style="{StaticResource BtnIcon}" Content="&#xE8F2;" ToolTip="Share this moment in a message" Command="{Binding ShareMomentCommand}" Margin="0,0,8,0"
+                            Visibility="{Binding CanDownload, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Share this moment"/>
                     <Button Style="{StaticResource LikeBtn}" Content="&#xE8E1;" ToolTip="{Binding LikeTip}" Command="{Binding VoteUpCommand}" Visibility="{Binding CanVote, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Like"/>
                     <Button Style="{StaticResource DislikeBtn}" Content="&#xE8E0;" ToolTip="{Binding DislikeTip}" Command="{Binding VoteDownCommand}" Visibility="{Binding CanVote, Converter={StaticResource BoolToVis}}" Margin="0,0,8,0" AutomationProperties.Name="Dislike"/>
                     <Button Style="{StaticResource BtnIcon}" Content="&#xE896;" ToolTip="Download" Command="{Binding DownloadCommand}" Visibility="{Binding CanDownload, Converter={StaticResource BoolToVis}}"/>

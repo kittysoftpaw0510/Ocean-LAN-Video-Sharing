@@ -80,6 +80,15 @@ public partial class App : Application
             UpdateTray();
             _vm.Calls.ShowPrompt = CallPromptWindow.Open;
             _vm.Calls.Start();
+            // chat: a message while the window is away gets Ocean's corner notice; "read" needs the window in front
+            _vm.Chat.ShowNotice = ChatNoticeWindow.Open;
+            _vm.Chat.ShowWindow = ShowWindow;
+            void active() => _vm.Chat.WindowActive = _window.IsVisible && _window.IsActive && _window.WindowState != WindowState.Minimized;
+            _window.Activated += (_, _) => active();
+            _window.Deactivated += (_, _) => active();
+            _window.IsVisibleChanged += (_, _) => active();
+            _window.StateChanged += (_, _) => active();
+            _vm.Chat.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(ChatViewModel.Unread)) UpdateTray(); };
             _vm.Peers.CollectionChanged += (_, _) => UpdateTray();
             _vm.PropertyChanged += (_, args) => { if (args.PropertyName is nameof(MainViewModel.TotalNew) or nameof(MainViewModel.SharingPaused) or nameof(MainViewModel.StatusText)) UpdateTray(); };
             if (!minimized) ShowWindow();
@@ -123,6 +132,7 @@ public partial class App : Application
             case "shares": _vm.ShowShares(); break;
             case "downloads": _vm.ShowDownloads(); break;
             case "settings": _vm.ShowSettings(); break;
+            case "messages": _vm.ShowMessages(); break;
             default: _vm.ShowHome(); break;
         }
     }
@@ -130,12 +140,14 @@ public partial class App : Application
     private void UpdateTray()
     {
         if (_tray is null || _vm is null) return;
-        _tray.SetBadge(_vm.TotalNew > 0);
+        var unread = _vm.Chat.Unread;
+        _tray.SetBadge(_vm.TotalNew > 0 || unread > 0);
         _tray.SetPaused(_vm.SharingPaused);
         var rec = _vm.Record;
         _tray.SetRecording(rec.IsRecording && !rec.Saving, rec.Paused, rec.ElapsedText, rec.RecordAgainText);
         _tray.SetText(rec.IsRecording
             ? (rec.Saving ? "Ocean: saving the recording…" : rec.Paused ? $"Ocean: recording paused at {rec.ElapsedText}" : $"Ocean: recording {rec.ElapsedText}")
+            : unread > 0 ? $"Ocean: {unread} unread message{(unread == 1 ? "" : "s")}" + (_vm.TotalNew > 0 ? $"  ·  {_vm.TotalNew} new videos" : "")
             : "Ocean: " + _vm.StatusText + (_vm.TotalNew > 0 ? $"  ·  {_vm.TotalNew} new" : ""));
     }
 

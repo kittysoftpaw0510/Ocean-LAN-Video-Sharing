@@ -24,6 +24,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _maxConcurrentDownloads = 2;
     [ObservableProperty] private int _offlineKeepHours = 24;
     [ObservableProperty] private bool _notifyNewVideos = true;
+    /// <summary>Chat: tell the other PC when I've read its messages ("Seen").</summary>
+    [ObservableProperty] private bool _chatReadReceipts = true;
     [ObservableProperty] private bool _allowPublicNetworks = true;
     [ObservableProperty] private string _networkMode = "auto";
     [ObservableProperty] private string _networkInfo = "";
@@ -142,6 +144,7 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnMaxConcurrentDownloadsChanged(int value) => MarkDirty();
     partial void OnOfflineKeepHoursChanged(int value) => MarkDirty();
     partial void OnNotifyNewVideosChanged(bool value) => MarkDirty();
+    partial void OnChatReadReceiptsChanged(bool value) => MarkDirty();
     partial void OnAllowPublicNetworksChanged(bool value) => MarkDirty();
     partial void OnAllowBridgingChanged(bool value) => MarkDirty();
     partial void OnLightCopiesChanged(bool value) => MarkDirty();
@@ -189,7 +192,7 @@ public partial class SettingsViewModel : ObservableObject
             {
                 NodeName = s.NodeName; UserName = s.UserName; Secret = s.Secret ?? ""; DownloadDir = s.DownloadDir;
                 HasPicture = _main.Status?.Avatar is not null; OnPropertyChanged(nameof(MyId));
-                UploadLimitKBps = s.UploadLimitKBps; NewDays = s.NewDays; MaxConcurrentDownloads = s.MaxConcurrentDownloads; NotifyNewVideos = s.NotifyNewVideos; OfflineKeepHours = s.OfflineKeepHours;
+                UploadLimitKBps = s.UploadLimitKBps; NewDays = s.NewDays; MaxConcurrentDownloads = s.MaxConcurrentDownloads; NotifyNewVideos = s.NotifyNewVideos; ChatReadReceipts = s.ChatReadReceipts; OfflineKeepHours = s.OfflineKeepHours;
                 AllowPublicNetworks = s.AllowPublicNetworks; FirewallManaged = s.FirewallManaged; AllowBridging = s.AllowBridging;
                 UpdateMode = UpdateModes.Normalize(s.UpdateMode) ?? (s.CheckUpdates ? UpdateModes.AutoCheck : UpdateModes.Manual);
                 LightCopies = s.LightCopies; LightKeepDays = s.LightKeepDays; LightCacheGB = s.LightCacheGB; LightAvailable = s.LightAvailable;
@@ -229,7 +232,7 @@ public partial class SettingsViewModel : ObservableObject
                 NodeName = NodeName.Trim(), UserName = UserName.Trim(), Secret = Secret, DownloadDir = DownloadDir.Trim(),
                 UploadLimitKBps = UploadLimitKBps, NewDays = NewDays, MaxConcurrentDownloads = MaxConcurrentDownloads, OfflineKeepHours = OfflineKeepHours, AllowPublicNetworks = AllowPublicNetworks, AllowBridging = AllowBridging, UpdateMode = UpdateMode, CheckUpdates = UpdateMode != UpdateModes.Manual, StreamCacheGB = StreamCacheGB, NetworkMode = NetworkMode,
                 LightCopies = LightCopies, LightKeepDays = LightKeepDays, LightCacheGB = LightCacheGB, CpuLimitPercent = CpuLimitPercent,
-                NotifyNewVideos = NotifyNewVideos, SharingPaused = _main.SharingPaused,
+                NotifyNewVideos = NotifyNewVideos, ChatReadReceipts = ChatReadReceipts, SharingPaused = _main.SharingPaused,
             });
             Dirty = false;
             _main.Toast("Settings saved", "Other PCs see the changes within a few seconds.", "success");

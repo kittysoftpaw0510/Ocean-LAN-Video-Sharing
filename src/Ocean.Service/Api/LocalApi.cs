@@ -179,6 +179,21 @@ public static class LocalApi
                 () => notes.Vote(itemId, noteId, me.NodeId, vote.Vote, callerIsOwner: true) ?? new NotesDto { Problem = "gone" });
         });
 
+        // ---- chat: conversations with other PCs (kept here and on the other PC only) ----
+        g.MapGet("/chat", (Social.Chat chat) => Results.Json(chat.Conversations(), Json.Options));
+        g.MapGet("/chat/{peerId}", (string peerId, string? before, int? limit, Social.Chat chat) =>
+            Results.Json(chat.Messages(peerId, before, limit ?? 100), Json.Options));
+        g.MapPost("/chat/{peerId}", async (string peerId, HttpContext ctx, Social.Chat chat) =>
+        {
+            var send = await ctx.Request.ReadFromJsonAsync<ChatSendDto>(Json.Options, ctx.RequestAborted);
+            if (send is null) return Results.BadRequest();
+            return chat.Send(peerId, send, out var error) is { } msg ? Results.Json(msg, Json.Options)
+                : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 400);
+        });
+        g.MapPost("/chat/{peerId}/read", (string peerId, Social.Chat chat) => { chat.MarkRead(peerId); return Results.NoContent(); });
+        g.MapPost("/chat/{peerId}/typing", (string peerId, Social.Chat chat) => { _ = chat.TypingAsync(peerId); return Results.NoContent(); });
+        g.MapDelete("/chat/{peerId}", (string peerId, Social.Chat chat) => chat.Delete(peerId) ? Results.NoContent() : Results.NotFound());
+
         // ---- votes and tags ----
         g.MapPost("/peers/{peerId}/rate/{itemId}", async (string peerId, string itemId, HttpContext ctx, PeerService peers) =>
         {
@@ -523,6 +538,7 @@ public static class LocalApi
                 NodeName = c.NodeName, UserName = c.UserName, Secret = c.Secret, DownloadDir = c.DownloadDir,
                 UploadLimitKBps = c.UploadLimitKBps, SharingPaused = c.SharingPaused, NewDays = c.NewDays,
                 MaxConcurrentDownloads = c.MaxConcurrentDownloads, NotifyNewVideos = c.NotifyNewVideos, OfflineKeepHours = c.OfflineKeepHours,
+                ChatReadReceipts = c.ChatReadReceipts,
                 AllowPublicNetworks = c.AllowPublicNetworks, FirewallManaged = firewall.CanManage, AllowBridging = c.AllowBridging, CheckUpdates = c.CheckUpdates,
                 UpdateMode = Update.Updater.ModeOf(c),
                 NetworkMode = c.NetworkMode,
@@ -545,6 +561,7 @@ public static class LocalApi
                 c.NewDays = Math.Clamp(dto.NewDays, 1, 90);
                 c.MaxConcurrentDownloads = Math.Clamp(dto.MaxConcurrentDownloads, 1, 8);
                 c.NotifyNewVideos = dto.NotifyNewVideos;
+                c.ChatReadReceipts = dto.ChatReadReceipts; // (an app from before chat leaves it out: on, the default)
                 c.OfflineKeepHours = Math.Clamp(dto.OfflineKeepHours, 1, 24 * 30);
                 c.AllowPublicNetworks = dto.AllowPublicNetworks;
                 c.AllowBridging = dto.AllowBridging;
