@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Ocean.App.ViewModels"
              xmlns:c="clr-namespace:Ocean.App.Controls"
-             x:Name="Root" Background="{StaticResource Bg1}">
+             x:Name="Root" Background="{StaticResource Bg1}" AllowDrop="True" PreviewDragOver="Root_DragOver" PreviewDrop="Root_Drop">
     <!-- One conversation (DataContext: ChatThreadVm): docked to the right of a page, or on the Messages page. -->
     <UserControl.Resources>
         <!-- a message's text: reads like text, but can be selected and copied -->
@@ -26,6 +26,18 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <!-- the buttons on a file's or a screen's card -->
+        <Style x:Key="CardBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+        <Style x:Key="CardBtnPrimary" TargetType="Button" BasedOn="{StaticResource BtnPrimary}">
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
         </Style>
 
         <DataTemplate x:Key="MessageTemplate" DataType="{x:Type vm:ChatMessageVm}">
@@ -85,6 +97,54 @@
                                 </ControlTemplate>
                             </Button.Template>
                         </Button>
+                        <!-- a file: theirs comes from their PC with Download (then Open), mine stays where it is on this PC -->
+                        <Border Background="{StaticResource Bg0}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="8" Width="236" Padding="10,9,10,10" Margin="0,2,0,6"
+                                HorizontalAlignment="Left" ToolTip="{Binding FileTip}" Visibility="{Binding HasFile, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#0B1424" Margin="0,0,10,0">
+                                        <TextBlock Text="&#xE8A5;" Style="{StaticResource Icon}" FontSize="16" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding FileLine}" Style="{StaticResource Dim}" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" ToolTip="{Binding FileLine}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <ProgressBar Value="{Binding FilePercent, Mode=OneWay}" Maximum="100" Height="3" Margin="0,8,0,0"
+                                             Visibility="{Binding FileShowBar, Converter={StaticResource BoolToVis}}"/>
+                                <WrapPanel Margin="0,9,0,0">
+                                    <Button Style="{StaticResource CardBtnPrimary}" Content="Download" Command="{Binding DownloadFileCommand}" ToolTip="Fetch it from their PC into your downloads folder"
+                                            Visibility="{Binding FileCanDownload, Converter={StaticResource BoolToVis}}"/>
+                                    <Button Style="{StaticResource CardBtn}" Content="Cancel" Command="{Binding CancelFileCommand}"
+                                            Visibility="{Binding FileComing, Converter={StaticResource BoolToVis}}"/>
+                                    <Button Style="{StaticResource CardBtn}" Content="Open" Command="{Binding OpenFileCommand}"
+                                            Visibility="{Binding FileHere, Converter={StaticResource BoolToVis}}"/>
+                                    <Button Style="{StaticResource CardBtn}" Content="Show in folder" Command="{Binding RevealFileCommand}"
+                                            Visibility="{Binding FileHere, Converter={StaticResource BoolToVis}}"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <!-- a screen: theirs to watch, mine while I share it -->
+                        <Border Background="{StaticResource Bg0}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="8" Width="236" Padding="10,9,10,10" Margin="0,2,0,6"
+                                HorizontalAlignment="Left" Visibility="{Binding HasScreen, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#0B1424" Margin="0,0,10,0">
+                                        <TextBlock x:Name="ScreenGlyph" Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="16" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding ScreenHeading}" Style="{StaticResource Dim}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding ScreenTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding ScreenTitle}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock x:Name="ScreenLineText" Text="{Binding ScreenLine}" Style="{StaticResource Dim}" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                <WrapPanel Margin="0,9,0,0">
+                                    <Button x:Name="WatchButton" Style="{StaticResource CardBtnPrimary}" Content="Watch" Command="{Binding WatchScreenCommand}" ToolTip="Open their screen"/>
+                                    <Button Style="{StaticResource CardBtn}" Content="Stop sharing" Command="{Binding StopScreenCommand}"
+                                            Visibility="{Binding ScreenLive, Converter={StaticResource BoolToVis}}"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
                         <TextBox Style="{StaticResource ChatText}" Text="{Binding Text, Mode=OneWay}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}"/>
                         <TextBlock x:Name="Time" Text="{Binding TimeText}" FontSize="10.5" Foreground="{StaticResource TextDim}" HorizontalAlignment="Right" Margin="12,2,0,0"/>
                     </StackPanel>
@@ -104,7 +164,16 @@
                     <Setter TargetName="Bubble" Property="Background" Value="#134E4A"/>
                     <Setter TargetName="Bubble" Property="BorderBrush" Value="#1F6F68"/>
                     <Setter TargetName="Time" Property="Foreground" Value="#8FC9C2"/>
+                    <Setter TargetName="WatchButton" Property="Visibility" Value="Collapsed"/>
                 </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding Mine}" Value="True"/>
+                        <Condition Binding="{Binding ScreenLive}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="ScreenGlyph" Property="Foreground" Value="#FB7185"/>
+                    <Setter TargetName="ScreenLineText" Property="Foreground" Value="#FB7185"/>
+                </MultiDataTrigger>
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
                         <Condition Binding="{Binding Grouped}" Value="True"/>
@@ -224,25 +293,32 @@
         <!-- write -->
         <Border Grid.Row="2" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="12,10,12,12">
             <StackPanel>
-                <!-- a video waiting to go with the next message -->
+                <!-- a video or a file waiting to go with the next message -->
                 <Border Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="8" Padding="10,6,4,6" Margin="0,0,0,8"
                         Visibility="{Binding HasAttachment, Converter={StaticResource BoolToVis}}">
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Style="{StaticResource BtnIcon}" Width="24" Height="24" FontSize="9" Content="&#xE711;" ToolTip="Don't send the video"
-                                AutomationProperties.Name="Remove the video" Command="{Binding RemoveAttachmentCommand}"/>
-                        <TextBlock Text="&#xE768;" Style="{StaticResource Icon}" FontSize="12" Foreground="{StaticResource Accent}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource BtnIcon}" Width="24" Height="24" FontSize="9" Content="&#xE711;" ToolTip="{Binding AttachmentRemoveTip}"
+                                AutomationProperties.Name="{Binding AttachmentRemoveTip}" Command="{Binding RemoveAttachmentCommand}"/>
+                        <TextBlock Text="{Binding AttachmentGlyph}" Style="{StaticResource Icon}" FontSize="12" Foreground="{StaticResource Accent}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding AttachmentText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding AttachmentText}"/>
                     </DockPanel>
                 </Border>
                 <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <!-- send a file of this PC; share my screen with them -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,6,1">
+                        <Button Style="{StaticResource BtnIcon}" FontSize="15" Content="&#xE723;" Command="{Binding PickFileCommand}"
+                                ToolTip="Send a file (or drop one here): they download it from this PC" AutomationProperties.Name="Send a file"/>
+                        <Button Style="{StaticResource BtnIcon}" FontSize="15" Content="&#xE7F4;" Command="{Binding ShareScreenCommand}"
+                                ToolTip="Share your screen with them: they are asked to watch, and can open it from the message until you stop" AutomationProperties.Name="Share your screen"/>
+                    </StackPanel>
+                    <Grid Grid.Column="1">
                         <TextBox x:Name="Input" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="140"
                                  VerticalScrollBarVisibility="Auto" Padding="10,7" PreviewKeyDown="Input_PreviewKeyDown" AutomationProperties.Name="{Binding Placeholder}"/>
                         <TextBlock Text="{Binding Placeholder}" Foreground="{StaticResource TextDim}" Margin="13,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
                                    Visibility="{Binding Text.Length, ElementName=Input, Converter={StaticResource ZeroToVis}}"/>
                     </Grid>
-                    <Button Grid.Column="1" Style="{StaticResource BtnPrimary}" Width="38" Height="34" Padding="0" Margin="8,0,0,0" VerticalAlignment="Bottom"
+                    <Button Grid.Column="2" Style="{StaticResource BtnPrimary}" Width="38" Height="34" Padding="0" Margin="8,0,0,0" VerticalAlignment="Bottom"
                             Command="{Binding SendCommand}" IsEnabled="{Binding CanSend}" ToolTip="Send (Enter)  ·  new line: Shift+Enter" AutomationProperties.Name="Send">
                         <TextBlock Text="&#xE724;" Style="{StaticResource Icon}" FontSize="14" Foreground="{StaticResource AccentText}"/>
                     </Button>

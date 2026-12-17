@@ -18,6 +18,12 @@ public sealed class ChatMessageDto
     public DateTimeOffset SentAt { get; set; }
     /// <summary>A video it points at (a card: Play, Download), or a moment of it.</summary>
     public ChatVideoDto? Video { get; set; }
+    /// <summary>A file the writer's PC offers to the other one (fetched from there with Download).</summary>
+    public ChatFileDto? File { get; set; }
+    /// <summary>Mine, with a file: where it is on this PC (never sent).</summary>
+    public string? FilePath { get; set; }
+    /// <summary>The writer's screen, shared with the other PC (a card: Watch).</summary>
+    public ChatScreenDto? Screen { get; set; }
     /// <summary>Mine only: <see cref="ChatStates"/>.</summary>
     public string State { get; set; } = "";
     /// <summary>Mine, waiting: why it hasn't gone yet ("offline", "unreachable", "old").</summary>
@@ -49,6 +55,24 @@ public sealed class ChatVideoDto
     public double? AtSeconds { get; set; }
 }
 
+/// <summary>
+/// A file in a message. It stays where it is on the writer's PC: the other PC fetches it from there
+/// (<c>GET /p/chat/file/{message id}</c>), only that PC, and only while the message is still kept there.
+/// </summary>
+public sealed class ChatFileDto
+{
+    public string Name { get; set; } = "";
+    public long Size { get; set; }
+}
+
+/// <summary>A screen in a message: the writer's sharing the other PC is invited to.</summary>
+public sealed class ChatScreenDto
+{
+    public string SessionId { get; set; } = "";
+    /// <summary>What is shared (a monitor's or a window's name).</summary>
+    public string Title { get; set; } = "";
+}
+
 /// <summary>A message as it travels from PC to PC (the sender is the calling PC, from its certificate).</summary>
 public sealed class ChatWireDto
 {
@@ -56,6 +80,8 @@ public sealed class ChatWireDto
     public string Text { get; set; } = "";
     public DateTimeOffset SentAt { get; set; }
     public ChatVideoDto? Video { get; set; }
+    public ChatFileDto? File { get; set; }
+    public ChatScreenDto? Screen { get; set; }
 }
 
 /// <summary>"I have seen your messages up to this one" (a read receipt).</summary>
@@ -69,6 +95,10 @@ public sealed class ChatSendDto
 {
     public string Text { get; set; } = "";
     public ChatVideoDto? Video { get; set; }
+    /// <summary>A file on this PC to offer with it (its full path).</summary>
+    public string? FilePath { get; set; }
+    /// <summary>My screen sharing they are invited to.</summary>
+    public ChatScreenDto? Screen { get; set; }
 }
 
 /// <summary>One conversation in the list.</summary>
@@ -106,4 +136,13 @@ public static class ChatLimits
     public const int BurstSeconds = 10;
     /// <summary>"Typing…" shows this long after the last sign of it.</summary>
     public const int TypingSeconds = 6;
+}
+
+public static class ChatFiles
+{
+    /// <summary>A file of a message, as the downloads list knows it (its item id): <c>chat:</c> and the message's id.</summary>
+    public const string Prefix = "chat:";
+    public static string ItemId(string messageId) => Prefix + messageId;
+    /// <summary>The message's id of a download's item id, or null when it isn't a file of a message.</summary>
+    public static string? MessageId(string itemId) => itemId.StartsWith(Prefix, StringComparison.Ordinal) ? itemId[Prefix.Length..] : null;
 }

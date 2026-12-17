@@ -860,6 +860,16 @@ public sealed class PeerService : IDisposable
         return resp;
     }
 
+    /// <summary>A file the node offered me in a message (<c>/p/chat/file/</c>), fetched as a download.</summary>
+    public async Task<HttpResponseMessage> OpenChatFileAsync(string peerId, string messageId, string? range, CancellationToken ct)
+    {
+        var peer = OnlinePeer(peerId);
+        var req = _client.Build(peer, HttpMethod.Get, "/p/chat/file/" + Uri.EscapeDataString(messageId));
+        req.Headers.TryAddWithoutValidation(PeerHeaders.Purpose, PeerHeaders.Download);
+        if (!string.IsNullOrEmpty(range)) req.Headers.TryAddWithoutValidation("Range", range);
+        return await _client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+    }
+
     private async Task HandleLockedAsync(string peerId, HttpResponseMessage resp)
     {
         try

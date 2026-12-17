@@ -58,7 +58,16 @@ public sealed partial class ChatViewModel : ObservableObject
             MarkVisibleRead();
         };
         _main.Player.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PlayerViewModel.IsFullscreen)) OnPropertyChanged(nameof(ShowDock)); };
+        // a file's card shows its download; a screen's card whether my sharing still runs
+        _main.DownloadsVm.Jobs.CollectionChanged += (_, _) => { foreach (var m in Loaded().Where(m => m.HasFile && !m.Mine)) m.RefreshFile(); };
+        _main.Screen.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ScreenViewModel.Mine)) foreach (var m in Loaded().Where(m => m.HasScreen && m.Mine)) m.RefreshScreen();
+        };
     }
+
+    /// <summary>The messages of every conversation opened so far.</summary>
+    private IEnumerable<ChatMessageVm> Loaded() => _threads.Values.SelectMany(t => t.Messages).ToList();
 
     // ------------------------------------------------------------------ loading
 
@@ -227,11 +236,11 @@ public sealed partial class ChatViewModel : ObservableObject
     public static string Preview(ChatMessageDto m)
     {
         var text = m.Text.ReplaceLineEndings(" ");
-        if (m.Video is { } v)
-        {
-            var card = v.AtSeconds is { } at ? $"▶ {Format.Duration(TimeSpan.FromSeconds(at))} in {v.Name}" : $"▶ {v.Name}";
-            text = text.Length > 0 ? $"{card}  ·  {text}" : card;
-        }
+        var card = m.Video is { } v ? (v.AtSeconds is { } at ? $"▶ {Format.Duration(TimeSpan.FromSeconds(at))} in {v.Name}" : $"▶ {v.Name}")
+            : m.File is { } f ? $"File: {f.Name}"
+            : m.Screen is { } s ? (m.Mine ? "Shared my screen" : "Shares their screen") + (s.Title.Length > 0 ? $": {s.Title}" : "")
+            : null;
+        if (card is not null) text = text.Length > 0 ? $"{card}  ·  {text}" : card;
         return text.Length > 160 ? text[..160].TrimEnd() + "…" : text;
     }
 
@@ -581,6 +590,10 @@ public sealed partial class ChatThreadVm : ObservableObject
     [ObservableProperty] private string _draft = "";
     /// <summary>A video waiting in the box, to go with the next message.</summary>
     [ObservableProperty] private ChatVideoDto? _attachment;
+    /// <summary>A file of this PC waiting in the box (its full path), to be offered with the next message.</summary>
+    [ObservableProperty] private string? _filePath;
+    /// <summary>Picking what to share, and starting it: the button waits.</summary>
+    [ObservableProperty] private bool _sharingScreen;
     [ObservableProperty] private bool _typingNow;
     [ObservableProperty] private bool _hasMore;
     [ObservableProperty] private bool _loading;
@@ -606,13 +619,33 @@ public sealed partial class ChatThreadVm : ObservableObject
     public string StatusText => TypingNow ? "typing…" : Conversation.Online ? "Online" : "Offline  ·  messages wait on this PC until they're back";
     public string Placeholder => $"Message {Conversation.Label}";
     public string MuteMenu => Conversation.Muted ? "Unmute notifications" : "Mute notifications";
-    public string AttachmentText => Attachment is not { } v ? "" : v.AtSeconds is { } at ? $"{v.Name}  ·  from {Format.Duration(TimeSpan.FromSeconds(at))}" : v.Name;
-    public bool HasAttachment => Attachment is not null;
-    public bool CanSend => Draft.Trim().Length > 0 || Attachment is not null;
+    public string AttachmentText => Attachment is { } v ? (v.AtSeconds is { } at ? $"{v.Name}  ·  from {Format.Duration(TimeSpan.FromSeconds(at))}" : v.Name)
+        : FilePath is { } p ? Path.GetFileName(p) + (FileSize(p) is { } size ? "  ·  " + Format.Bytes(size) : "")
+        : "";
+    /// <summary>The box's icon for what waits in it: a video or a file.</summary>
+    public string AttachmentGlyph => FilePath is not null ? "" : "";
+    public string AttachmentRemoveTip => FilePath is not null ? "Don't send the file" : "Don't send the video";
+    public bool HasAttachment => Attachment is not null || FilePath is not null;
+    public bool CanSend => Draft.Trim().Length > 0 || HasAttachment;
     public bool IsEmpty => Loaded && Messages.Count == 0;
 
+    private static long? FileSize(string path) { try { return new FileInfo(path).Length; } catch { return null; } }
+
     partial void OnTypingNowChanged(bool value) => OnPropertyChanged(nameof(StatusText));
-    partial void OnAttachmentChanged(ChatVideoDto? value) { OnPropertyChanged(nameof(AttachmentText)); OnPropertyChanged(nameof(HasAttachment)); OnPropertyChanged(nameof(CanSend)); }
+    partial void OnAttachmentChanged(ChatVideoDto? value)
+    {
+        if (value is not null) FilePath = null; // one thing goes with a message
+        AttachmentChanged();
+    }
+    partial void OnFilePathChanged(string? value)
+    {
+        if (value is not null) Attachment = null;
+        AttachmentChanged();
+    }
+    private void AttachmentChanged()
+    {
+        foreach (var p in new[] { nameof(AttachmentText), nameof(AttachmentGlyph), nameof(AttachmentRemoveTip), nameof(HasAttachment), nameof(CanSend) }) OnPropertyChanged(p);
+    }
 
     partial void OnDraftChanged(string value)
     {
@@ -725,25 +758,57 @@ public sealed partial class ChatThreadVm : ObservableObject
     {
         var text = Draft.Trim();
         var video = Attachment;
-        if (text.Length == 0 && video is null) return;
+        var file = FilePath;
+        if (text.Length == 0 && video is null && file is null) return;
         if (text.Length > ChatLimits.MaxLength)
         {
             _main.Toast("Message too long", $"A message can be at most {ChatLimits.MaxLength:N0} characters; this one has {text.Length:N0}.", "warn");
             return;
         }
-        Draft = ""; Attachment = null;
+        Draft = ""; Attachment = null; FilePath = null;
         try
         {
-            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Text = text, Video = video });
+            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Text = text, Video = video, FilePath = file });
             if (m is not null) Upsert(m);
         }
         catch (Exception ex)
         {
             // nothing is lost: what was written goes back in the box
             if (Draft.Length == 0) Draft = text;
-            Attachment ??= video;
+            if (!HasAttachment) { Attachment = video; FilePath = file; }
             _main.Error("Couldn't send the message", ex);
         }
+    }
+
+    /// <summary>A file of this PC into the box (picked, or dropped on the conversation): it goes with the next message.</summary>
+    public void AttachFile(string path)
+    {
+        FilePath = path;
+        RequestFocus();
+    }
+
+    [RelayCommand]
+    private void PickFile()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Title = $"Send a file to {Conversation.Label}", CheckFileExists = true };
+        if (dlg.ShowDialog(Application.Current?.MainWindow) == true) AttachFile(dlg.FileName);
+    }
+
+    /// <summary>My screen, shared with them: they are asked to watch, and the message's card opens it until I stop.</summary>
+    [RelayCommand]
+    private async Task ShareScreen()
+    {
+        if (SharingScreen) return;
+        SharingScreen = true;
+        try
+        {
+            var card = await _main.Screen.ShareInChatAsync(PeerId, Conversation.Label, Conversation.Online);
+            if (card is null) return;
+            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Screen = card });
+            if (m is not null) Upsert(m);
+        }
+        catch (Exception ex) { _main.Error("Couldn't send the message", ex); }
+        finally { SharingScreen = false; }
     }
 
     /// <summary>Sends without the box (a reply from the corner notice); replying means what came was read.</summary>
@@ -754,7 +819,7 @@ public sealed partial class ChatThreadVm : ObservableObject
         try { await _main.Api.PostAsync($"/api/chat/{PeerId}/read"); } catch { }
     }
 
-    [RelayCommand] private void RemoveAttachment() => Attachment = null;
+    [RelayCommand] private void RemoveAttachment() { Attachment = null; FilePath = null; }
     [RelayCommand] private void ToggleMute() => _chat.SetMuted(Conversation, !Conversation.Muted);
     [RelayCommand] private Task Clear() => _chat.ClearAsync(Conversation);
     [RelayCommand] private Task Delete() => _chat.DeleteAsync(Conversation);
@@ -768,10 +833,15 @@ public sealed partial class ChatMessageVm : ObservableObject
     private readonly ChatViewModel _chat;
 
     public string Id { get; }
+    public string PeerId { get; }
     public bool Mine { get; }
     public string Text { get; private set; }
     public DateTimeOffset SentAt { get; }
     public ChatVideoDto? Video { get; }
+    public ChatFileDto? File { get; }
+    /// <summary>Mine, with a file: where it is on this PC.</summary>
+    public string? FilePath { get; }
+    public ChatScreenDto? Screen { get; }
 
     [ObservableProperty] private string _state;
     [ObservableProperty] private string? _reason;
@@ -784,9 +854,11 @@ public sealed partial class ChatMessageVm : ObservableObject
     public ChatMessageVm(MainViewModel main, ChatViewModel chat, ChatMessageDto dto)
     {
         _main = main; _chat = chat;
-        Id = dto.Id; Mine = dto.Mine; Text = dto.Text; SentAt = dto.SentAt; Video = dto.Video;
+        Id = dto.Id; PeerId = dto.PeerId; Mine = dto.Mine; Text = dto.Text; SentAt = dto.SentAt; Video = dto.Video;
+        File = dto.File; FilePath = dto.FilePath; Screen = dto.Screen;
         _state = dto.State; _reason = dto.Reason; _read = dto.Read;
         if (Video is not null) _ = LoadThumbAsync();
+        if (File is not null && !Mine) RefreshFile();
     }
 
     public void Apply(ChatMessageDto dto) { State = dto.State; Reason = dto.Reason; Read = dto.Read; }
@@ -843,6 +915,125 @@ public sealed partial class ChatMessageVm : ObservableObject
 
     [RelayCommand] private Task Play() => Video is null ? Task.CompletedTask : _chat.PlayAsync(Video);
     [RelayCommand] private void Copy() { try { Clipboard.SetText(Text); } catch { } }
+
+    // ------------------------------------------------------------------ a file: theirs is downloaded from their PC, mine stays where it is
+
+    private DownloadVm? _fileJob;
+    /// <summary>Theirs: its download (the newest), if it was asked for.</summary>
+    public DownloadVm? FileJob => _fileJob;
+    public bool HasFile => File is not null;
+    public string FileName => File?.Name ?? "";
+    public string FileTip => Mine ? FilePath ?? FileName : FileName;
+    /// <summary>Theirs, not here (yet, or it failed): Download.</summary>
+    public bool FileCanDownload => !Mine && (_fileJob is null || _fileJob.CanRetry || (_fileJob.IsDone && !System.IO.File.Exists(_fileJob.Destination)));
+    public bool FileComing => _fileJob?.IsActive == true;
+    /// <summary>Mine, or theirs downloaded: Open and Show in folder.</summary>
+    public bool FileHere => Mine || (_fileJob is { IsDone: true } j && System.IO.File.Exists(j.Destination));
+    public bool FileShowBar => _fileJob?.ShowBar == true;
+    public double FilePercent => _fileJob?.Percent ?? 0;
+    public string FileLine
+    {
+        get
+        {
+            var size = File is { } f ? Format.Bytes(f.Size) : "";
+            if (Mine) return size;
+            return _fileJob switch
+            {
+                null => size,
+                { IsDone: true } when FileHere => $"Downloaded  ·  {size}",
+                { IsDone: true } => $"{size}  ·  moved or deleted on this PC",
+                var j => j.StatusText,
+            };
+        }
+    }
+
+    /// <summary>The download behind the card: found again when the downloads change, followed while it comes.</summary>
+    public void RefreshFile()
+    {
+        var itemId = ChatFiles.ItemId(Id);
+        var job = _main.DownloadsVm.Jobs.FirstOrDefault(j => j.PeerId == PeerId && j.ItemId == itemId);
+        if (!ReferenceEquals(job, _fileJob))
+        {
+            if (_fileJob is not null) _fileJob.PropertyChanged -= OnFileJobChanged;
+            _fileJob = job;
+            if (job is not null) job.PropertyChanged += OnFileJobChanged;
+        }
+        FileChanged();
+    }
+
+    private void OnFileJobChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => FileChanged();
+
+    private void FileChanged()
+    {
+        foreach (var p in new[] { nameof(FileJob), nameof(FileCanDownload), nameof(FileComing), nameof(FileHere), nameof(FileShowBar), nameof(FilePercent), nameof(FileLine) })
+            OnPropertyChanged(p);
+    }
+
+    [RelayCommand]
+    private async Task DownloadFile()
+    {
+        if (File is null || Mine) return;
+        try
+        {
+            var job = await _main.Api.PostAsync<DownloadJobDto>($"/api/chat/{PeerId}/file/{Id}/download", null);
+            if (job is not null) _main.DownloadsVm.Upsert(job);
+            RefreshFile();
+        }
+        catch (Exception ex) { _main.Error($"Couldn't download “{FileName}”", ex); }
+    }
+
+    [RelayCommand]
+    private async Task CancelFile()
+    {
+        if (_fileJob is not { IsActive: true } j) return;
+        try { await _main.Api.PostAsync($"/api/downloads/{j.Id}/cancel"); }
+        catch (Exception ex) { _main.Error("Couldn't cancel", ex); }
+    }
+
+    private string? FileOnThisPc => Mine ? FilePath : _fileJob is { IsDone: true } j ? j.Destination : null;
+
+    [RelayCommand]
+    private void OpenFile()
+    {
+        if (FileOnThisPc is not { } path || !System.IO.File.Exists(path)) { _main.Toast("Not there any more", $"“{FileName}” was moved or deleted on this PC.", "warn"); FileChanged(); return; }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch (Exception ex) { _main.Error($"Couldn't open “{FileName}”", ex); }
+    }
+
+    [RelayCommand]
+    private void RevealFile()
+    {
+        if (FileOnThisPc is not { } path || !System.IO.File.Exists(path)) { _main.Toast("Not there any more", $"“{FileName}” was moved or deleted on this PC.", "warn"); FileChanged(); return; }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
+        catch { }
+    }
+
+    // ------------------------------------------------------------------ a screen: mine while I share it, theirs to watch
+
+    public bool HasScreen => Screen is not null;
+    public string ScreenTitle => Screen is { Title.Length: > 0 } s ? s.Title : "Screen";
+    /// <summary>Mine: what I share now is this one.</summary>
+    public bool ScreenLive => Mine && Screen is { } s && _main.Screen.Mine?.SessionId == s.SessionId;
+    public string ScreenHeading => Mine ? "You shared your screen" : "Shared their screen with you";
+    public string ScreenLine => Mine ? (ScreenLive ? "Live  ·  they can watch until you stop" : "Ended") : "Watch while they share it";
+
+    public void RefreshScreen()
+    {
+        OnPropertyChanged(nameof(ScreenLive)); OnPropertyChanged(nameof(ScreenLine));
+    }
+
+    [RelayCommand]
+    private async Task WatchScreen()
+    {
+        if (Screen is null || Mine) return;
+        await _main.Screen.WatchFromChatAsync(PeerId, Screen.SessionId);
+    }
+
+    [RelayCommand]
+    private async Task StopScreen()
+    {
+        if (ScreenLive) await _main.Screen.StopAsync();
+    }
 }
 
 /// <summary>

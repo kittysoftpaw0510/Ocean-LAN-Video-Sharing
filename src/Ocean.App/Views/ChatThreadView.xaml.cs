@@ -94,6 +94,25 @@ public partial class ChatThreadView : UserControl
         menu.IsOpen = true;
     }
 
+    /// <summary>One file dropped on the conversation goes into the box (a folder, or several files at once, don't).</summary>
+    private static string? DroppedFile(DragEventArgs e) =>
+        e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } paths && System.IO.File.Exists(paths[0]) ? paths[0] : null;
+
+    // (before the box sees it: it would take a file for text; anything else is left to it)
+    private void Root_DragOver(object sender, DragEventArgs e)
+    {
+        if (DroppedFile(e) is null) return;
+        e.Effects = DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    private void Root_Drop(object sender, DragEventArgs e)
+    {
+        if (DroppedFile(e) is not { } path || _thread is null) return;
+        e.Handled = true;
+        _thread.AttachFile(path);
+    }
+
     private void Close_Click(object sender, RoutedEventArgs e) => Main?.Chat.CloseDockCommand.Execute(null);
     private void OpenInMessages_Click(object sender, RoutedEventArgs e) => Main?.Chat.OpenInMessagesCommand.Execute(null);
 }

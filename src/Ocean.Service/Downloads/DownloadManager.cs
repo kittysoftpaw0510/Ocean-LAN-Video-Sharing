@@ -193,6 +193,33 @@ public sealed class DownloadManager : BackgroundService
     }
 
     /// <summary>
+    /// A file <paramref name="peerName"/> offered in a message: into the downloads folder under their name and
+    /// "Messages". Already coming: that download.
+    /// </summary>
+    public DownloadJobDto EnqueueChatFile(string peerId, string peerName, string messageId, ChatFileDto file)
+    {
+        var itemId = ChatFiles.ItemId(messageId);
+        DownloadJob job;
+        lock (_lock)
+        {
+            if (_jobs.FirstOrDefault(j => j.PeerId == peerId && j.ItemId == itemId && j.Status is DownloadStatus.Queued or DownloadStatus.Running or DownloadStatus.Paused) is { } coming)
+                return coming.ToDto();
+            var dir = Path.Combine(_config.Current.DownloadDir, SafeNames.FileName(peerName, "peer"), "Messages");
+            job = new DownloadJob
+            {
+                Id = Core.Crypto.Passwords.ShortId(6), PeerId = peerId, PeerName = peerName, ItemId = itemId,
+                Name = file.Name, RelPath = "Messages/" + file.Name, Size = file.Size, Status = DownloadStatus.Queued,
+                Destination = Path.Combine(dir, SafeNames.FileName(file.Name, "file")), CreatedAt = DateTimeOffset.UtcNow,
+            };
+            _jobs.Add(job);
+        }
+        Persist();
+        Notify(job);
+        Wake();
+        return job.ToDto();
+    }
+
+    /// <summary>
     /// One action on every file of a group (a folder downloaded together): pause, resume, cancel, retry (the failed and
     /// canceled ones) or remove (the finished ones leave the list); how many files it applied to.
     /// </summary>
@@ -353,7 +380,8 @@ public sealed class DownloadManager : BackgroundService
             if (File.Exists(part)) received = new FileInfo(part).Length;
             if (job.Size > 0 && received > job.Size) { File.Delete(part); received = 0; }
 
-            var item = _peers.FindItem(job.PeerId, job.ItemId);
+            var chatMessage = ChatFiles.MessageId(job.ItemId);
+            var item = chatMessage is null ? _peers.FindItem(job.PeerId, job.ItemId) : null;
             if (item is { Size: > 0 } && (job.Size <= 0 || job.Size == item.Size))
             {
                 // Known size: whatever was already watched (stream cache) is copied from disk, only the rest comes
@@ -367,7 +395,10 @@ public sealed class DownloadManager : BackgroundService
             }
             else
             {
-                using var resp = await _peers.OpenStreamAsync(job.PeerId, job.ItemId, received > 0 ? $"bytes={received}-" : null, token, download: true);
+                var range = received > 0 ? $"bytes={received}-" : null;
+                using var resp = chatMessage is not null
+                    ? await _peers.OpenChatFileAsync(job.PeerId, chatMessage, range, token)
+                    : await _peers.OpenStreamAsync(job.PeerId, job.ItemId, range, token, download: true);
                 if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && job.Size > 0 && received == job.Size)
                 {
                     Finish(job, part); return;
@@ -416,7 +447,9 @@ public sealed class DownloadManager : BackgroundService
         catch (PeerStatusException ex) when (ex.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
         {
             job.Status = DownloadStatus.Failed;
-            job.Error = ex.Status == HttpStatusCode.Forbidden ? "Access denied (the item is locked)" : "The file is no longer shared";
+            job.Error = ChatFiles.MessageId(job.ItemId) is not null
+                ? (ex.Status == HttpStatusCode.Forbidden ? "Their PC can't read the file" : "They no longer offer this file (it was moved or deleted, or the message cleared on their PC)")
+                : ex.Status == HttpStatusCode.Forbidden ? "Access denied (the item is locked)" : "The file is no longer shared";
             _log.LogWarning("download failed '{Name}': {Msg}", job.Name, job.Error);
         }
         catch (Exception ex)

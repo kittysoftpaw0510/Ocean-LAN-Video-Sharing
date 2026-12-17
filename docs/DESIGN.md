@@ -298,7 +298,8 @@ and the requester polls `GET /p/access/{requestId}` every 2 s.
 | POST | `/p/cast/{id}/join`, `/beat`, `/leave`; GET `/state` | multicast: join (key + group), heartbeat with stats (returns the host's state), leave |
 | POST | `/p/screen/ask`, `/answer`, `/ready`, `/cancel` | screen sharing: "show me your screen" / "may I show you mine?" / "look at my screen", the answer, "I share now: watch here", taking a question back |
 | POST | `/p/screen/{id}/join`, `/beat`, `/leave`; GET `/stream?from=` | screen sharing: join (key, size, where packets go), report in, leave; the stream itself for whatever UDP didn't bring |
-| POST | `/p/chat`, `/p/chat/seen`, `/p/chat/typing` | chat: a message (`ChatWireDto`), "read up to this one", "typing"; the sender is the calling PC |
+| POST | `/p/chat`, `/p/chat/card`, `/p/chat/seen`, `/p/chat/typing` | chat: a message (`ChatWireDto`; `/card` when it carries a file or a screen), "read up to this one", "typing"; the sender is the calling PC |
+| GET/HEAD | `/p/chat/file/{messageId}` | a file offered in a message, to the PC it was written to only (Range, paced as a download) |
 | GET | `/p/neighbors` | nodes this node hears directly, its load and a revision (304 when unchanged); empty when bridging is off |
 | GET/HEAD/POST | `/p/via/{nodeId}/p/…` | carry a signed request on to a node the caller can't reach |
 
@@ -725,12 +726,14 @@ One-to-one messages between two PCs. A conversation lives on those two PCs only 
 on a third one: no server, no broadcast. What is written to a PC that is offline waits on the writer's PC and goes by
 itself when that PC is back.
 
-- Peer API, POSTs only (they pass bridges and reverse links): `/p/chat` `{id, text, sentAt, video?}`, `/p/chat/seen`
-  `{upTo}`, `/p/chat/typing`. The sender is the calling PC (its certificate), never the request. The id is the
+- Peer API, POSTs only (they pass bridges and reverse links): `/p/chat` `{id, text, sentAt, video?}` (`/p/chat/card`
+  with `file?` or `screen?`), `/p/chat/seen` `{upTo}`, `/p/chat/typing`. The sender is the calling PC (its certificate), never the request. The id is the
   writer's: a message delivered twice is kept once. The writer's clock is trusted only up to "now".
 - Delivery (`Chat.DeliverAsync`): one pass per PC at a time, oldest first, stopping at the first that can't go; every
-  waiting message carries why (`offline`, `unreachable`, `old` = a 404 from an Ocean without chat). Tried again when
-  the PC appears, comes back online or changes version (2 s later, its addresses settle), and every minute.
+  waiting message carries why (`offline`, `unreachable`, `old` = a 404 from an Ocean without chat). A file or a screen
+  goes to `/p/chat/card`, where an Ocean without them answers 404: that one waits (`old`) and is passed over, so the
+  words behind it still go. Tried again when the PC appears, comes back online or changes version (2 s later, its
+  addresses settle), and every minute.
 - States of mine: `waiting` → `delivered` → `seen`. "Seen" comes from the reader's PC when its user opens the
   conversation with the window in front, unless they turned read receipts off (Settings › Read receipts,
   `ChatReadReceipts`); then mine stay "Delivered". Typing is told at most every 3 s and never kept (shown 6 s).
@@ -742,8 +745,20 @@ itself when that PC is back.
   "Send in a message" (a video's menu, in My shares too) and the player's "Share this moment" list the people to send
   it to: the conversation open now and the video's owner first, then the conversations, then everyone else; picking
   one opens that conversation with the video in its box.
+- Or a file (`ChatFileDto`: name, size). It is not copied: it stays where it is on the writer's PC (the message keeps
+  its path there, never sent), and the other PC fetches it from there, `GET /p/chat/file/{message id}`: only that PC,
+  only while the message is kept (cleared or deleted there, moved or deleted on disk: 404, "They no longer offer this
+  file"). Sent like a download of a video: a download slot, after the people watching, on the list of what I send.
+  The reader's Download is an ordinary download (`DownloadManager.EnqueueChatFile`, item id `chat:{message id}`):
+  `<downloads>\<PC>\Messages\<file>`, with progress, pause, resume, and on the Downloads page; the card follows it
+  (Download, the bar, Cancel, then Open and Show in folder). In the app: the paperclip by the box, or a file dropped
+  on the conversation. One video, file or screen per message.
+- Or a screen (`ChatScreenDto`: session, title): the screen button by the box shares mine with them, as an
+  invitation ("look at my screen": they are asked to watch) into what I share already, or into a new sharing picked
+  then. The card is the way back in: Watch answers the invitation if it still waits, else joins the session (an
+  invited PC may join until it declines); mine shows Live and Stop sharing while that sharing runs, then Ended.
 - Local API: `GET /api/chat` (conversations), `GET /api/chat/{peer}?before=&limit=`, `POST /api/chat/{peer}`
-  `{text, video?}`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`
+  `{text, video?, filePath?, screen?}`, `POST /api/chat/{peer}/file/{id}/download`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`
   (empties it, it stays listed), `DELETE /api/chat/{peer}` (gone from the list). Both act on this PC's copy only;
   mine still waiting for that PC are dropped, never sent. Events: `chat` (a message, either way), `chatState`,
   `chatRead`, `chatCleared`, `chatTyping`; each carries the unread total.

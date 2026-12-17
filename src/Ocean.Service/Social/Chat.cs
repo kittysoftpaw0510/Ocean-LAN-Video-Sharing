@@ -28,6 +28,10 @@ public sealed class Chat : IDisposable
         /// <summary>When it was written or arrived here (this PC's clock): the order of the conversation.</summary>
         public DateTimeOffset At { get; set; }
         public ChatVideoDto? Video { get; set; }
+        public ChatFileDto? File { get; set; }
+        /// <summary>Mine, with a file: where it is on this PC (the other PC fetches it from there; never sent).</summary>
+        public string? FilePath { get; set; }
+        public ChatScreenDto? Screen { get; set; }
         public string State { get; set; } = "";
         public string? Reason { get; set; }
         public bool Read { get; set; }
@@ -131,14 +135,50 @@ public sealed class Chat : IDisposable
         };
     }
 
+    private static ChatFileDto? CleanFile(ChatFileDto? f)
+    {
+        if (f is null) return null;
+        // only a name: never a folder of the other PC's
+        var name = Path.GetFileName(f.Name.Replace('/', '\\')).Trim();
+        if (name.Length == 0) return null;
+        return new ChatFileDto { Name = name.Length > 260 ? name[..260] : name, Size = Math.Max(0, f.Size) };
+    }
+
+    private static ChatScreenDto? CleanScreen(ChatScreenDto? s)
+    {
+        if (s is null || s.SessionId.Length is 0 or > 64) return null;
+        return new ChatScreenDto { SessionId = s.SessionId, Title = s.Title.Length > 200 ? s.Title[..200] : s.Title };
+    }
+
+    /// <summary>A file or a screen: an Ocean without them can't take the message (it waits for its update, and holds up nothing else).</summary>
+    private static bool HasCard(Message m) => m.File is not null || m.Screen is not null;
+
     /// <summary>I write to <paramref name="peerId"/>: kept here, shown at once, delivered now or when that PC can take it.</summary>
     public ChatMessageDto? Send(string peerId, ChatSendDto send, out string? error)
     {
         error = null;
         var text = Clean(send.Text);
         var video = CleanVideo(send.Video);
+        var screen = CleanScreen(send.Screen);
+        ChatFileDto? file = null;
+        string? filePath = null;
         if (text is null) { error = $"A message can be at most {ChatLimits.MaxLength} characters."; return null; }
-        if (text.Length == 0 && video is null) { error = "The message is empty."; return null; }
+        if (!string.IsNullOrWhiteSpace(send.FilePath))
+        {
+            try
+            {
+                var fi = new FileInfo(send.FilePath);
+                if (!fi.Exists) { error = Directory.Exists(send.FilePath) ? "Pick a file, not a folder." : "That file isn't there any more."; return null; }
+                file = new ChatFileDto { Name = fi.Name, Size = fi.Length };
+                filePath = fi.FullName;
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                error = "That file can't be read."; return null;
+            }
+        }
+        if ((video is not null ? 1 : 0) + (file is not null ? 1 : 0) + (screen is not null ? 1 : 0) > 1) { error = "A message carries one video, file or screen."; return null; }
+        if (text.Length == 0 && video is null && file is null && screen is null) { error = "The message is empty."; return null; }
         if (peerId == _me.NodeId) { error = "That's this PC."; return null; }
         lock (_lock)
             if (!_convs.ContainsKey(peerId) && !_registry.TryGet(peerId, out _)) { error = "That PC isn't known here."; return null; }
@@ -151,6 +191,7 @@ public sealed class Chat : IDisposable
             var m = new Message
             {
                 Id = Guid.NewGuid().ToString("N")[..16], Mine = true, Text = text, SentAt = now, At = now, Video = video,
+                File = file, FilePath = filePath, Screen = screen,
                 State = ChatStates.Waiting, Reason = _registry.TryGetOnline(peerId, out _) ? null : "offline",
             };
             Add(c, m);
@@ -232,8 +273,10 @@ public sealed class Chat : IDisposable
         error = null;
         var text = Clean(wire.Text);
         var video = CleanVideo(wire.Video);
+        var file = CleanFile(wire.File);
+        var screen = CleanScreen(wire.Screen);
         if (wire.Id.Length is 0 or > 64) { error = "bad id"; return false; }
-        if (text is null || (text.Length == 0 && video is null)) { error = "empty or too long"; return false; }
+        if (text is null || (text.Length == 0 && video is null && file is null && screen is null)) { error = "empty or too long"; return false; }
         var now = DateTimeOffset.UtcNow;
         ChatMessageDto dto;
         string name;
@@ -246,7 +289,7 @@ public sealed class Chat : IDisposable
             if (times.Count >= ChatLimits.Burst) { error = "too many messages at once"; return false; }
             times.Enqueue(now);
             // their clock may be off: never in the future here
-            var m = new Message { Id = wire.Id, Text = text, SentAt = wire.SentAt > now ? now : wire.SentAt, At = now, Video = video };
+            var m = new Message { Id = wire.Id, Text = text, SentAt = wire.SentAt > now ? now : wire.SentAt, At = now, Video = video, File = file, Screen = screen };
             Add(c, m);
             dto = Dto(c, m); name = c.Name;
         }
@@ -285,6 +328,30 @@ public sealed class Chat : IDisposable
         _events.Publish("chatTyping", new ChatEventDto { PeerId = fromId, Name = name });
     }
 
+    /// <summary>
+    /// A file I offered <paramref name="callerId"/> in a message: where it is here and what it is called. Only that PC
+    /// gets it, and only while the message is kept (cleared or deleted here: no longer offered).
+    /// </summary>
+    public (string Path, string Name)? OfferedFile(string callerId, string messageId)
+    {
+        lock (_lock)
+            return _convs.TryGetValue(callerId, out var c) && c.Messages.FirstOrDefault(m => m.Mine && m.Id == messageId) is { File: { } f, FilePath: { } path }
+                ? (path, f.Name) : null;
+    }
+
+    /// <summary>A file <paramref name="peerId"/> offered me in a message (to fetch it), or null.</summary>
+    public ChatFileDto? TheirFile(string peerId, string messageId)
+    {
+        lock (_lock)
+            return _convs.TryGetValue(peerId, out var c) ? c.Messages.FirstOrDefault(m => !m.Mine && m.Id == messageId)?.File : null;
+    }
+
+    /// <summary>The name of the PC a conversation is with, as last known.</summary>
+    public string NameOf(string peerId)
+    {
+        lock (_lock) return _convs.TryGetValue(peerId, out var c) && c.Name.Length > 0 ? c.Name : _peers.NameOf(peerId);
+    }
+
     // ------------------------------------------------------------------ delivery
 
     private async Task DeliverSoonAsync(string peerId)
@@ -301,23 +368,28 @@ public sealed class Chat : IDisposable
         foreach (var id in waiting) if (_registry.TryGetOnline(id, out _)) _ = DeliverAsync(id);
     }
 
-    /// <summary>Sends what waits for <paramref name="peerId"/>, oldest first; stops at the first that can't go.</summary>
+    /// <summary>
+    /// Sends what waits for <paramref name="peerId"/>, oldest first; stops at the first that can't go. A file or a
+    /// screen an Ocean without them refuses waits for its update and is passed over: the words behind it still go.
+    /// </summary>
     private async Task DeliverAsync(string peerId)
     {
         var gate = _sending.GetOrAdd(peerId, _ => new SemaphoreSlim(1, 1));
         if (!await gate.WaitAsync(0)) return; // already at it: what was added meanwhile goes in the same pass
         try
         {
+            var passed = new HashSet<string>(StringComparer.Ordinal);
             while (true)
             {
                 Message? next;
-                lock (_lock) next = _convs.TryGetValue(peerId, out var c) ? c.Messages.FirstOrDefault(m => m.Mine && m.State == ChatStates.Waiting) : null;
+                lock (_lock) next = _convs.TryGetValue(peerId, out var c) ? c.Messages.FirstOrDefault(m => m.Mine && m.State == ChatStates.Waiting && !passed.Contains(m.Id)) : null;
                 if (next is null) return;
                 var (ok, reason) = await PostAsync(peerId, next);
                 if (ok) { SetState(peerId, next, ChatStates.Delivered, null); continue; }
+                if (reason == "old" && HasCard(next)) { passed.Add(next.Id); SetState(peerId, next, ChatStates.Waiting, reason); continue; }
                 // what waits behind it waits for the same reason
                 List<Message> all;
-                lock (_lock) all = _convs.TryGetValue(peerId, out var c2) ? c2.Messages.Where(m => m.Mine && m.State == ChatStates.Waiting).ToList() : new();
+                lock (_lock) all = _convs.TryGetValue(peerId, out var c2) ? c2.Messages.Where(m => m.Mine && m.State == ChatStates.Waiting && !passed.Contains(m.Id)).ToList() : new();
                 foreach (var w in all) SetState(peerId, w, ChatStates.Waiting, reason);
                 return;
             }
@@ -331,11 +403,12 @@ public sealed class Chat : IDisposable
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            using var req = _client.Build(peer, HttpMethod.Post, "/p/chat");
-            req.Content = JsonContent.Create(new ChatWireDto { Id = m.Id, Text = m.Text, SentAt = m.SentAt, Video = m.Video }, options: Json.Options);
+            // a file or a screen goes where only an Ocean that shows them answers (an older one: 404, as without chat)
+            using var req = _client.Build(peer, HttpMethod.Post, HasCard(m) ? "/p/chat/card" : "/p/chat");
+            req.Content = JsonContent.Create(new ChatWireDto { Id = m.Id, Text = m.Text, SentAt = m.SentAt, Video = m.Video, File = m.File, Screen = m.Screen }, options: Json.Options);
             using var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token);
             if (resp.IsSuccessStatusCode) return (true, "");
-            // an Ocean without chat answers 404: kept until it is updated (VersionChanged tries again)
+            // an Ocean without chat (or without cards) answers 404: kept until it is updated (VersionChanged tries again)
             if (resp.StatusCode == HttpStatusCode.NotFound) return (false, "old");
             _log.LogInformation("chat: {Peer} refused a message ({Status})", peer.Name, (int)resp.StatusCode);
             return (false, "unreachable");
@@ -410,6 +483,7 @@ public sealed class Chat : IDisposable
     private static ChatMessageDto Dto(Conversation c, Message m) => new()
     {
         Id = m.Id, PeerId = c.PeerId, Mine = m.Mine, Text = m.Text, SentAt = m.SentAt, Video = m.Video,
+        File = m.File, FilePath = m.Mine ? m.FilePath : null, Screen = m.Screen,
         State = m.Mine ? m.State : "", Reason = m.Mine ? m.Reason : null, Read = !m.Mine && m.Read,
     };
 

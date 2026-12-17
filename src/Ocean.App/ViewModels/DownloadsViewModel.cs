@@ -11,6 +11,9 @@ namespace Ocean.App.ViewModels;
 public partial class DownloadVm : ObservableObject
 {
     public string Id { get; }
+    public string PeerId { get; }
+    /// <summary>What it is on that PC: a video's id, or a message's file (<see cref="ChatFiles"/>).</summary>
+    public string ItemId { get; }
     public string PeerName { get; }
     public string Name { get; }
     public string RelPath { get; }
@@ -27,7 +30,7 @@ public partial class DownloadVm : ObservableObject
 
     public DownloadVm(DownloadJobDto d, string? peerName = null)
     {
-        Id = d.Id; PeerName = peerName ?? d.PeerName; Name = d.Name; RelPath = d.RelPath; CreatedAt = d.CreatedAt; GroupId = d.GroupId; GroupName = d.GroupName;
+        Id = d.Id; PeerId = d.PeerId; ItemId = d.ItemId; PeerName = peerName ?? d.PeerName; Name = d.Name; RelPath = d.RelPath; CreatedAt = d.CreatedAt; GroupId = d.GroupId; GroupName = d.GroupName;
         Update(d);
     }
 

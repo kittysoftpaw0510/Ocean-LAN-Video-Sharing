@@ -160,13 +160,57 @@ public static class PeerApi
         });
 
         // ---- chat (see Social.Chat): the sender is the calling PC, from its certificate; POSTs only (they pass bridges) ----
-        g.MapPost("/chat", async (HttpContext ctx, Social.Chat chat) =>
+        static async Task<IResult> ReceiveChat(HttpContext ctx, Social.Chat chat)
         {
             var pc = PeerContext.Get(ctx);
             var wire = await ctx.Request.ReadFromJsonAsync<ChatWireDto>(Json.Options, ctx.RequestAborted);
             if (wire is null) return Results.BadRequest();
             return chat.Receive(pc.ClientId, DisplayNames.Of(pc.User, pc.Name), wire, out var error) ? Results.NoContent()
                 : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 429);
+        }
+        g.MapPost("/chat", ReceiveChat);
+        // a message with a file or a screen: here only, so an Ocean without them answers 404 and the sender keeps it
+        g.MapPost("/chat/card", ReceiveChat);
+        // a file I offered the calling PC in a message (only that PC, only while the message is kept here)
+        g.MapMethods("/chat/file/{messageId}", new[] { "GET", "HEAD" }, (HttpContext ctx, string messageId, Social.Chat chat, UploadScheduler uploads, UploadBoard board) =>
+        {
+            var pc = PeerContext.Get(ctx);
+            if (chat.OfferedFile(pc.ClientId, messageId) is not { } offered)
+                return Results.Json(new ErrorDto { Error = "gone", Message = "This file is no longer offered" }, Json.Options, statusCode: 404);
+            var get = HttpMethods.IsGet(ctx.Request.Method);
+            // as a download of one of my videos: a few at a time, after the people watching
+            IDisposable? slot = null;
+            if (get)
+            {
+                slot = uploads.TryStartDownload(pc.ClientId);
+                if (slot is null)
+                {
+                    ctx.Response.Headers.RetryAfter = "15";
+                    return Results.Json(new ErrorDto { Error = PeerHeaders.Busy, Message = "Busy sending other downloads; try again shortly." }, Json.Options, statusCode: 503);
+                }
+            }
+            FileStream fs;
+            try
+            {
+                fs = new FileStream(offered.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                slot?.Dispose();
+                return Results.Json(new ErrorDto { Error = "gone", Message = "This file is no longer here" }, Json.Options, statusCode: 404);
+            }
+            catch (UnauthorizedAccessException) { slot?.Dispose(); return Results.StatusCode(403); }
+            catch { slot?.Dispose(); throw; }
+            UploadBoard.Transfer? transfer = null;
+            if (get)
+            {
+                var from = ctx.Request.GetTypedHeaders().Range is { Ranges.Count: > 0 } range && range.Ranges.First().From is long f ? f : 0;
+                transfer = board.Begin(ChatFiles.ItemId(messageId), offered.Name, "Messages", pc.ClientId, fs.Length, from);
+            }
+            var body = new ThrottledStream(fs, uploads, UploadKind.Download, slot, transfer);
+            ctx.Response.Headers.CacheControl = "private, no-transform";
+            return Results.Stream(body, "application/octet-stream", enableRangeProcessing: true);
         });
         g.MapPost("/chat/seen", async (HttpContext ctx, Social.Chat chat) =>
         {

@@ -299,6 +299,39 @@ public sealed partial class ScreenViewModel : ObservableObject
         catch (Exception ex) { _main.Toast("Couldn't ask", ex.Message, "error"); }
     }
 
+    /// <summary>
+    /// "Share my screen" in a conversation: what I share already, with them invited too, or I pick now and share it
+    /// with them. They are asked to watch as with any invitation; the message's card is the way back in. The card for
+    /// the message, or null when nothing is shared (nothing picked, offline, didn't start).
+    /// </summary>
+    public async Task<ChatScreenDto?> ShareInChatAsync(string peerId, string name, bool online)
+    {
+        if (!CanCapture()) return null;
+        if (!online) { _main.Toast("Offline", $"{name} is offline right now: they can't watch.", "warn"); return null; }
+        try
+        {
+            if (Mine is { SessionId: { } sid } running)
+            {
+                // with everyone, they may watch already; else they are invited into what I share
+                if (!running.Everyone) await _api.PostAsync<MyScreenDto>("/api/screen/invite", new ScreenInviteDto { PeerIds = new() { peerId } });
+                return new ChatScreenDto { SessionId = sid, Title = running.Title };
+            }
+            var pick = await Ui.PickAsync($"Share your screen with {name}", $"{name} is asked to watch, and can open it from your message until you stop. Pick what they see.");
+            if (pick is null || !await StartAsync(pick, everyone: false, new[] { peerId }, null)) return null;
+            return Mine is { SessionId: { } started } now ? new ChatScreenDto { SessionId = started, Title = now.Title } : null;
+        }
+        catch (Exception ex) { _main.Toast("Screen sharing didn't start", ex.Message, "error"); return null; }
+    }
+
+    /// <summary>Watch from a message's card: as answering its invitation when that still waits, else straight in. False: it's over.</summary>
+    public async Task<bool> WatchFromChatAsync(string peerId, string sessionId)
+    {
+        if (_prompts.Values.FirstOrDefault(p => p.Dto.PeerId == peerId && p.Dto.SessionId == sessionId) is { } waiting)
+            await AnswerAsync(waiting, allow: true);
+        else await WatchAsync(peerId, sessionId);
+        return View is { Ended: false } v && v.SessionId == sessionId;
+    }
+
     /// <summary>They said yes to seeing my screen: into what I share already, or I pick now.</summary>
     private async Task OfferAcceptedAsync(ScreenRequestDto r)
     {

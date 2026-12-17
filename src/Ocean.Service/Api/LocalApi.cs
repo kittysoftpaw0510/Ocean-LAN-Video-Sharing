@@ -194,6 +194,11 @@ public static class LocalApi
         g.MapPost("/chat/{peerId}/typing", (string peerId, Social.Chat chat) => { _ = chat.TypingAsync(peerId); return Results.NoContent(); });
         g.MapPost("/chat/{peerId}/clear", (string peerId, Social.Chat chat) => chat.Clear(peerId) ? Results.NoContent() : Results.NotFound());
         g.MapDelete("/chat/{peerId}", (string peerId, Social.Chat chat) => chat.Delete(peerId) ? Results.NoContent() : Results.NotFound());
+        // a file they offered in a message: fetched from their PC into the downloads folder (a download like any other)
+        g.MapPost("/chat/{peerId}/file/{messageId}/download", (string peerId, string messageId, Social.Chat chat, DownloadManager dl) =>
+            chat.TheirFile(peerId, messageId) is { } file
+                ? Results.Json(dl.EnqueueChatFile(peerId, chat.NameOf(peerId), messageId, file), Json.Options)
+                : Results.NotFound());
 
         // ---- votes and tags ----
         g.MapPost("/peers/{peerId}/rate/{itemId}", async (string peerId, string itemId, HttpContext ctx, PeerService peers) =>
