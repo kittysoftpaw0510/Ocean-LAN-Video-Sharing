@@ -19,10 +19,19 @@ public partial class NewMessageButton : UserControl
     /// <summary>Just "+", a round icon button, where room is short (the Messages window).</summary>
     public bool IconOnly { get => (bool)GetValue(IconOnlyProperty); set => SetValue(IconOnlyProperty, value); }
 
+    public static readonly DependencyProperty AnchorProperty =
+        DependencyProperty.Register(nameof(Anchor), typeof(FrameworkElement), typeof(NewMessageButton), new PropertyMetadata(null));
+
+    /// <summary>
+    /// What the list opens under, as wide as it (the header of the conversations: the list then lines up with them,
+    /// whatever else is beside New). Null: under the button, its right edge on the button's.
+    /// </summary>
+    public FrameworkElement? Anchor { get => (FrameworkElement?)GetValue(AnchorProperty); set => SetValue(AnchorProperty, value); }
+
     /// <summary>Someone was picked: open the conversation with them.</summary>
     public event Action<PeerVm>? Picked;
 
-    private const double ListWidth = 290;
+    private const double ListWidth = 290, LeastWidth = 240;
     /// <summary>When the list last closed: the click on New that closed it doesn't open it again.</summary>
     private DateTime _closed;
 
@@ -43,11 +52,22 @@ public partial class NewMessageButton : UserControl
         if (IconOnly) { NewButton.FontSize = 14; NewButton.Width = 32; NewButton.Height = 32; }
     }
 
-    /// <summary>Opens the list (Ctrl+N, or New): under the button, its right edge on the button's.</summary>
+    /// <summary>Opens the list (Ctrl+N, or New): under <see cref="Anchor"/> and as wide, else under the button.</summary>
     public void Open()
     {
         if (DateTime.UtcNow - _closed < TimeSpan.FromMilliseconds(250)) return;
-        NewPopup.HorizontalOffset = NewButton.ActualWidth - ListWidth;
+        if (Anchor is { ActualWidth: > 0 } anchor)
+        {
+            NewPopup.PlacementTarget = anchor;
+            NewPopup.HorizontalOffset = 0;
+            Panel.Width = Math.Max(LeastWidth, anchor.ActualWidth);
+        }
+        else
+        {
+            NewPopup.PlacementTarget = NewButton;
+            Panel.Width = ListWidth;
+            NewPopup.HorizontalOffset = NewButton.ActualWidth - ListWidth;
+        }
         NewSearch.Text = "";
         Filter();
         NewPopup.IsOpen = true;

@@ -42,9 +42,9 @@
         <Border x:Name="ListPane" Background="{StaticResource Bg0}" BorderBrush="{StaticResource Border}">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <DockPanel Margin="18,12,10,8">
+                <DockPanel x:Name="Header" Margin="18,12,10,8">
                     <ToggleButton x:Name="ListPin" DockPanel.Dock="Right" Style="{StaticResource PinBtn}" Margin="2,0,0,0" Click="Pin_Click"/>
-                    <v:NewMessageButton x:Name="New" DockPanel.Dock="Right" IconOnly="True" Picked="New_Picked"/>
+                    <v:NewMessageButton x:Name="New" DockPanel.Dock="Right" IconOnly="True" Anchor="{Binding ElementName=Header}" Picked="New_Picked"/>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="Messages" FontSize="17" FontWeight="SemiBold"/>
                         <TextBlock x:Name="UnreadLine" Style="{StaticResource Dim}" FontSize="11.5" Visibility="Collapsed"/>

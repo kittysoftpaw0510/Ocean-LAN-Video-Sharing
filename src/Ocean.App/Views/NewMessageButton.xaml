@@ -17,9 +17,9 @@
                 <TextBlock x:Name="Words" Text="New" Margin="7,0,0,0"/>
             </StackPanel>
         </Button>
-        <Popup x:Name="NewPopup" PlacementTarget="{Binding ElementName=NewButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
+        <Popup x:Name="NewPopup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
                PopupAnimation="Fade" Opened="NewPopup_Opened" Closed="NewPopup_Closed">
-            <Border Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Width="290" Margin="0,6,0,0" Padding="8">
+            <Border x:Name="Panel" Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Width="290" Margin="0,6,0,0" Padding="8">
                 <DockPanel>
                     <Grid DockPanel.Dock="Top">
                         <TextBox x:Name="NewSearch" Padding="30,6,8,6" TextChanged="NewSearch_TextChanged" PreviewKeyDown="NewSearch_PreviewKeyDown"
