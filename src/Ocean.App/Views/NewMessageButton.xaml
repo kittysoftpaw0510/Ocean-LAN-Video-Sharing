@@ -24,7 +24,7 @@
                     <Grid DockPanel.Dock="Top">
                         <TextBox x:Name="NewSearch" Padding="30,6,8,6" TextChanged="NewSearch_TextChanged" PreviewKeyDown="NewSearch_PreviewKeyDown"
                                  AutomationProperties.Name="Find someone"/>
-                        <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="12" Foreground="{StaticResource TextDim}" Margin="11,0,0,0"
+                        <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="12" Foreground="{StaticResource TextDim}" HorizontalAlignment="Left" Margin="11,0,0,0"
                                    VerticalAlignment="Center" IsHitTestVisible="False"/>
                         <TextBlock Text="Find someone" Foreground="{StaticResource TextDim}" Margin="31,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                    Visibility="{Binding Text.Length, ElementName=NewSearch, Converter={StaticResource ZeroToVis}}"/>
