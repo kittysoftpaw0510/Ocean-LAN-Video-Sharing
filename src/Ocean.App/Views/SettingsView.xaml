@@ -265,6 +265,24 @@
                                 </StackPanel>
                                 <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding ChatReadReceipts}" AutomationProperties.Name="Read receipts"/>
                             </Grid>
+                            <Border Style="{StaticResource Divider}"/>
+                            <!-- the Messages window from anywhere (this Windows user's, saved at once) -->
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Open Messages from anywhere" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="A shortcut that works in any app: it opens the Messages window, and pressed again puts it away. Click the keys to change them. Saved at once."
+                                               Style="{StaticResource RowHint}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding ShortcutProblem}" Foreground="{StaticResource Warn}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                                               Visibility="{Binding ShortcutProblem, Converter={StaticResource NullToVis}}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="ShortcutBox" MinWidth="132" Margin="0,0,14,0" Content="{Binding ShortcutLabel}" IsEnabled="{Binding ShortcutOn}"
+                                            Click="ShortcutBox_Click" PreviewKeyDown="ShortcutBox_PreviewKeyDown" LostKeyboardFocus="ShortcutBox_LostFocus"
+                                            ToolTip="Click, then press the keys you want (Esc: keep these)" AutomationProperties.Name="Shortcut that opens Messages"/>
+                                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ShortcutOn}" AutomationProperties.Name="Open Messages from anywhere"/>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </Border>
 

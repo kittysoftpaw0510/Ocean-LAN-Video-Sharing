@@ -2,6 +2,7 @@ using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using Ocean.App.Services;
 using Ocean.Core;
 using Ocean.Core.Crypto;
 using Ocean.Core.Protocol;
@@ -132,7 +133,45 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand] private Task UpdateNow() => _main.UpdateNowCommand.ExecuteAsync(null);
     private bool _loading;
 
-    public SettingsViewModel(MainViewModel main) { _main = main; }
+    public SettingsViewModel(MainViewModel main)
+    {
+        _main = main;
+        MessagesShortcut.Changed += () =>
+        {
+            OnPropertyChanged(nameof(ShortcutOn));
+            OnPropertyChanged(nameof(ShortcutLabel));
+            ShortcutProblem = MessagesShortcut.Taken ? $"Another app uses {MessagesShortcut.Text}: choose other keys." : null;
+        };
+    }
+
+    // ------------------------------------------------------------------ the Messages window's shortcut (this Windows user's, saved at once)
+
+    /// <summary>The shortcut that opens the Messages window from anywhere is on.</summary>
+    public bool ShortcutOn
+    {
+        get => MessagesShortcut.On;
+        set { MessagesShortcut.SetOn(value); OnPropertyChanged(); }
+    }
+    /// <summary>Waiting for the new keys.</summary>
+    [ObservableProperty] private bool _shortcutCapturing;
+    /// <summary>Why the keys pressed didn't become the shortcut (null: they did, or nothing was tried).</summary>
+    [ObservableProperty] private string? _shortcutProblem;
+    public string ShortcutLabel => ShortcutCapturing ? "Press the keys…" : MessagesShortcut.Text;
+    partial void OnShortcutCapturingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShortcutLabel));
+        if (value) { ShortcutProblem = null; MessagesShortcut.Pause(); } else MessagesShortcut.Resume();
+    }
+
+    /// <summary>Keys pressed while waiting: they become the shortcut, or say why not (and the old one stays).</summary>
+    public void TryShortcut(System.Windows.Input.ModifierKeys modifiers, System.Windows.Input.Key key)
+    {
+        var text = GlobalHotkey.Describe(modifiers, key);
+        ShortcutCapturing = false;
+        if (!GlobalHotkey.IsUsable(modifiers, key)) { ShortcutProblem = "Use Ctrl or Alt (or both) with a key, as in Ctrl + Alt + M."; return; }
+        if (!MessagesShortcut.TrySet(modifiers, key)) { ShortcutProblem = $"Another app uses {text}: try other keys."; return; }
+        ShortcutProblem = null;
+    }
 
     public string UploadLimitText => UploadLimitKBps <= 0 ? "Unlimited" : UploadLimitKBps >= 1024 ? $"{UploadLimitKBps / 1024.0:0.#} MB/s" : $"{UploadLimitKBps} KB/s";
     partial void OnUploadLimitKBpsChanged(int value) { OnPropertyChanged(nameof(UploadLimitText)); MarkDirty(); }

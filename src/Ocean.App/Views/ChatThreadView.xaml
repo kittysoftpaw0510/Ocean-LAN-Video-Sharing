@@ -227,13 +227,19 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- who: name, online or typing; the conversation's menu; docked: Messages page and close -->
+        <!-- who: name, online or typing; the conversation's menu; docked: Messages page, its own window, close; in the narrow
+             Messages window: back to the list (with how many wait in the other conversations) -->
         <Border BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="14,10,8,10">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource BtnIcon}" Width="30" Height="30" FontSize="13" Content="&#xE740;" ToolTip="Open in Messages"
                             AutomationProperties.Name="Open in Messages" Click="OpenInMessages_Click"
                             Visibility="{Binding Docked, ElementName=Root, Converter={StaticResource BoolToVis}}"/>
+                    <Button Style="{StaticResource BtnIcon}" Width="30" Height="30" FontSize="13" Content="&#xE8A7;" ToolTip="Move to a separate window"
+                            AutomationProperties.Name="Move to a separate window" Click="PopOut_Click"
+                            Visibility="{Binding Docked, ElementName=Root, Converter={StaticResource BoolToVis}}"/>
+                    <!-- what the host adds (the Messages window: keep it on top) -->
+                    <ContentPresenter Content="{Binding HeaderExtra, ElementName=Root}" VerticalAlignment="Center"/>
                     <Button x:Name="MenuButton" Style="{StaticResource BtnIcon}" Width="30" Height="30" FontSize="14" Content="&#xE712;" ToolTip="More"
                             AutomationProperties.Name="More" Click="Menu_Click">
                         <Button.ContextMenu>
@@ -259,6 +265,15 @@
                             AutomationProperties.Name="Close conversation" Click="Close_Click"
                             Visibility="{Binding Docked, ElementName=Root, Converter={StaticResource BoolToVis}}"/>
                 </StackPanel>
+                <Grid DockPanel.Dock="Left" Margin="-6,0,4,0" VerticalAlignment="Center"
+                      Visibility="{Binding CanGoBack, ElementName=Root, Converter={StaticResource BoolToVis}}">
+                    <Button Style="{StaticResource BtnIcon}" Width="30" Height="30" FontSize="13" Content="&#xE72B;" Click="Back_Click"
+                            ToolTip="All conversations (Esc)" AutomationProperties.Name="Back to all conversations"/>
+                    <Border Style="{StaticResource Badge}" Background="{StaticResource Blue}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0"
+                            IsHitTestVisible="False" Visibility="{Binding BackBadge, ElementName=Root, Converter={StaticResource CountToVis}}">
+                        <TextBlock Text="{Binding BackBadge, ElementName=Root}" FontSize="10" FontWeight="SemiBold" Foreground="#0A1120"/>
+                    </Border>
+                </Grid>
                 <Grid DockPanel.Dock="Left" Margin="0,0,10,0" VerticalAlignment="Center">
                     <c:AvatarView Width="34" Height="34" PeerId="{Binding PeerId}" Initials="{Binding Conversation.Initials}"/>
                     <Ellipse Width="11" Height="11" Stroke="{StaticResource Bg1}" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-2,-2">

@@ -39,6 +39,15 @@ public sealed partial class ChatViewModel : ObservableObject
     /// <summary>Ocean's window is shown and in front (set by the app).</summary>
     [ObservableProperty] private bool _windowActive;
 
+    /// <summary>The conversation the Messages window shows (null: none, or its list only, when it is narrow).</summary>
+    [ObservableProperty] private ChatThreadVm? _windowThread;
+    /// <summary>The Messages window is open (set by it).</summary>
+    [ObservableProperty] private bool _chatWindowOpen;
+    /// <summary>The Messages window is shown and in front (set by it).</summary>
+    [ObservableProperty] private bool _chatWindowActive;
+    /// <summary>The conversation the Messages window showed last: where it opens again.</summary>
+    private string? _lastWindowPeer;
+
     /// <summary>Docked beside the page; not on the Messages page (it is there already), not over a video played full screen.</summary>
     public bool ShowDock => Docked is not null && _main.Nav != "messages" && !_main.Player.IsFullscreen;
 
@@ -46,6 +55,10 @@ public sealed partial class ChatViewModel : ObservableObject
     public Action<ChatNoticeVm>? ShowNotice { get; set; }
     /// <summary>Brings Ocean's window forward (set by the app).</summary>
     public Action? ShowWindow { get; set; }
+    /// <summary>Opens the Messages window, or brings it forward, at a conversation or where it chooses (set by the app).</summary>
+    public Action<string?>? ShowChatWindow { get; set; }
+    /// <summary>A short word in the Messages window, while it is in front (Ocean's own notices show in its window).</summary>
+    public event Action<string, string>? WindowSays;
 
     public ChatViewModel(MainViewModel main)
     {
@@ -84,7 +97,7 @@ public sealed partial class ChatViewModel : ObservableObject
                 keep.Add(dto.PeerId);
             }
             // gone on the service (deleted, or the service was reset): out of the list, unless it's the one open
-            foreach (var c in Conversations.Where(c => !keep.Contains(c.PeerId) && c != SelectedConversation && c.PeerId != Docked?.PeerId).ToList())
+            foreach (var c in Conversations.Where(c => !keep.Contains(c.PeerId) && c != SelectedConversation && c.PeerId != Docked?.PeerId && c.PeerId != WindowThread?.PeerId).ToList())
                 Conversations.Remove(c);
             var sorted = _convs.Values.Where(c => keep.Contains(c.PeerId) || Conversations.Contains(c)).OrderByDescending(c => c.LastAt).ToList();
             for (var i = 0; i < sorted.Count; i++)
@@ -191,7 +204,8 @@ public sealed partial class ChatViewModel : ObservableObject
     // ------------------------------------------------------------------ reading, notices
 
     private bool IsVisible(string peerId) =>
-        WindowActive && ((ShowDock && Docked!.PeerId == peerId) || (_main.Nav == "messages" && Selected?.PeerId == peerId));
+        (WindowActive && ((ShowDock && Docked!.PeerId == peerId) || (_main.Nav == "messages" && Selected?.PeerId == peerId)))
+        || (ChatWindowActive && WindowThread?.PeerId == peerId);
 
     /// <summary>What can be seen now counts as read (the other PC is told if read receipts are on).</summary>
     private void MarkVisibleRead()
@@ -199,6 +213,7 @@ public sealed partial class ChatViewModel : ObservableObject
         foreach (var c in _convs.Values.Where(c => c.Unread > 0 && IsVisible(c.PeerId)).ToList()) _ = MarkReadAsync(c);
         if (ShowDock) CloseNotice(Docked!.PeerId);
         if (_main.Nav == "messages" && Selected is { } s) CloseNotice(s.PeerId);
+        if (ChatWindowActive && WindowThread is { } w) CloseNotice(w.PeerId);
     }
 
     private async Task MarkReadAsync(ChatConversationVm conv)
@@ -221,6 +236,8 @@ public sealed partial class ChatViewModel : ObservableObject
             _main.Toast(conv.Name, text, "info", () => Open(conv.PeerId));
             return;
         }
+        // in the Messages window: its list (or its back arrow) shows it waiting; nothing pops up over it
+        if (ChatWindowActive) return;
         if (_notices.TryGetValue(conv.PeerId, out var open)) { open.Add(text); return; }
         var n = new ChatNoticeVm(this, conv, text);
         _notices[conv.PeerId] = n;
@@ -246,6 +263,18 @@ public sealed partial class ChatViewModel : ObservableObject
     }
 
     partial void OnWindowActiveChanged(bool value) { if (value) MarkVisibleRead(); }
+    partial void OnChatWindowActiveChanged(bool value) { if (value) MarkVisibleRead(); }
+
+    partial void OnWindowThreadChanged(ChatThreadVm? value)
+    {
+        if (value is not null)
+        {
+            _lastWindowPeer = value.PeerId;
+            if (!Conversations.Contains(value.Conversation)) Conversations.Insert(0, value.Conversation);
+            _ = value.EnsureLoadedAsync();
+        }
+        MarkVisibleRead();
+    }
 
     partial void OnDockedChanged(ChatThreadVm? value)
     {
@@ -321,6 +350,41 @@ public sealed partial class ChatViewModel : ObservableObject
 
     [RelayCommand] private void CloseDock() => Docked = null;
 
+    /// <summary>
+    /// Where the Messages window opens when it isn't told: the one conversation with something unread; with several,
+    /// the list (to choose); else the conversation it showed last (null: its list).
+    /// </summary>
+    public ChatThreadVm? WindowStart()
+    {
+        var unread = Conversations.Where(c => c.Unread > 0).ToList();
+        if (unread.Count == 1) return Thread(unread[0].PeerId);
+        if (unread.Count > 1) return null;
+        return _lastWindowPeer is { } p && _convs.ContainsKey(p) ? Thread(p) : null;
+    }
+
+    /// <summary>Messages, in a window of their own: at the conversation chosen on the Messages page (if one is).</summary>
+    [RelayCommand]
+    private void OpenWindow() => ShowChatWindow?.Invoke(_main.Nav == "messages" ? Selected?.PeerId : null);
+
+    /// <summary>A conversation docked beside a page goes to the Messages window instead (the page gets its room back).</summary>
+    [RelayCommand]
+    private void PopOut(ChatThreadVm? thread)
+    {
+        if (thread is null) return;
+        if (Docked == thread) Docked = null;
+        ShowChatWindow?.Invoke(thread.PeerId);
+    }
+
+    /// <summary>A short word to the reader where they are: the Messages window when it is in front, else Ocean's notices.</summary>
+    private void Say(string title, string text, string kind, Action? onClick = null)
+    {
+        if (ChatWindowActive && !WindowActive && WindowSays is not null) WindowSays(title, text);
+        else _main.Toast(title, text, kind, onClick);
+    }
+
+    /// <summary>Ocean's window, forward: what was asked from the Messages window (a video, someone's page) opens there.</summary>
+    public void BringOceanForward() { if (!WindowActive) ShowWindow?.Invoke(); }
+
     /// <summary>The docked conversation, on the Messages page instead (more room, every conversation beside it).</summary>
     [RelayCommand]
     private void OpenInMessages()
@@ -389,17 +453,18 @@ public sealed partial class ChatViewModel : ObservableObject
                     var items = await _main.Api.GetAsync<List<LocalItemDto>>($"/api/shares/{share.Id}/items") ?? new();
                     if (items.FirstOrDefault(i => i.Id == v.ItemId) is not { } mine) continue;
                     var local = new LocalItemVm(mine, _ => Task.FromResult<BitmapImage?>(null));
+                    BringOceanForward();
                     if (local.IsPlayable) _main.Player.OpenLocal(local, share.Name, at);
                     else _main.OpenLocalItem(local, share.Name);
                     return;
                 }
-                _main.Toast("Not shared anymore", $"“{v.Name}” is no longer in your shares.", "warn");
+                Say("Not shared anymore", $"“{v.Name}” is no longer in your shares.", "warn");
                 return;
             }
             var peer = _main.Peers.FirstOrDefault(p => p.Id == v.OwnerId);
             if (peer is null || !peer.Online)
             {
-                _main.Toast($"{peer?.Label ?? "That PC"} is offline", $"“{v.Name}” plays from their PC: try again when it's back online.", "warn");
+                Say($"{peer?.Label ?? "That PC"} is offline", $"“{v.Name}” plays from their PC: try again when it's back online.", "warn");
                 return;
             }
             var cat = await _main.Api.GetAsync<CatalogDto>($"/api/peers/{peer.Id}/catalog");
@@ -407,9 +472,10 @@ public sealed partial class ChatViewModel : ObservableObject
             var dto = shareOf?.Items.First(i => i.Id == v.ItemId);
             if (shareOf is null || dto is null)
             {
-                _main.Toast("Not shared anymore", $"“{v.Name}” is no longer in {peer.Label}'s shares.", "warn", () => _main.SelectPeer(peer));
+                Say("Not shared anymore", $"“{v.Name}” is no longer in {peer.Label}'s shares.", "warn", () => { BringOceanForward(); _main.SelectPeer(peer); });
                 return;
             }
+            BringOceanForward();
             if (dto.Lock is not null && !dto.Unlocked)
             {
                 _main.SelectPeer(peer);
@@ -418,7 +484,7 @@ public sealed partial class ChatViewModel : ObservableObject
             }
             _main.OpenItem(new ItemVm(dto, peer.Id, shareOf.Name, null), peer, null, at);
         }
-        catch (Exception ex) { _main.Error($"Couldn't open “{v.Name}”", ex); }
+        catch (Exception ex) { AppLog.Warn("Chat", $"couldn't open {v.Name}", ex); Say($"Couldn't open “{v.Name}”", ex.Message, "error"); }
     }
 
     /// <summary>Forgets a conversation on this PC (theirs keeps its copy): it leaves the list.</summary>
@@ -433,6 +499,7 @@ public sealed partial class ChatViewModel : ObservableObject
         catch (Exception ex) { _main.Error("Couldn't delete the conversation", ex); return; }
         if (Docked?.Conversation == conv) Docked = null;
         if (SelectedConversation == conv) SelectedConversation = null;
+        if (WindowThread?.Conversation == conv) WindowThread = null;
         Conversations.Remove(conv);
         _threads.Remove(conv.PeerId);
         _convs.Remove(conv.PeerId);
@@ -806,7 +873,9 @@ public sealed partial class ChatThreadVm : ObservableObject
     private void PickFile()
     {
         var dlg = new Microsoft.Win32.OpenFileDialog { Title = $"Send a file to {Conversation.Label}", CheckFileExists = true };
-        if (dlg.ShowDialog(Application.Current?.MainWindow) == true) AttachFile(dlg.FileName);
+        // (over the window it was asked from: Ocean's, or the Messages window)
+        var owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current?.MainWindow;
+        if (dlg.ShowDialog(owner) == true) AttachFile(dlg.FileName);
     }
 
     /// <summary>My screen, shared with them: they are asked to watch, and the message's card opens it until I stop.</summary>
@@ -838,7 +907,7 @@ public sealed partial class ChatThreadVm : ObservableObject
     [RelayCommand] private void ToggleMute() => _chat.SetMuted(Conversation, !Conversation.Muted);
     [RelayCommand] private Task Clear() => _chat.ClearAsync(Conversation);
     [RelayCommand] private Task Delete() => _chat.DeleteAsync(Conversation);
-    [RelayCommand] private void OpenPeer() { if (Conversation.Peer is { } p) _main.SelectPeer(p); }
+    [RelayCommand] private void OpenPeer() { if (Conversation.Peer is { } p) { _chat.BringOceanForward(); _main.SelectPeer(p); } }
 }
 
 /// <summary>One message as a conversation shows it.</summary>
@@ -1126,6 +1195,8 @@ public sealed partial class ChatNoticeVm : ObservableObject
     private void Open()
     {
         Close();
+        // where the reader reads messages: the Messages window if it is open, else Ocean's window
+        if (_chat.ChatWindowOpen && _chat.ShowChatWindow is { } window) { window(Conversation.PeerId); return; }
         _chat.ShowWindow?.Invoke();
         _chat.Open(Conversation.PeerId);
     }
@@ -1148,7 +1219,7 @@ public sealed partial class ChatNoticeVm : ObservableObject
     }
 }
 
-/// <summary>This Windows user's chat choices: which conversations are muted (%LocalAppData%\Ocean\chat.json).</summary>
+/// <summary>This Windows user's chat choices: muted conversations, recent emoji and stickers, the Messages window's place (%LocalAppData%\Ocean\chat.json).</summary>
 public static class ChatPrefs
 {
     private sealed class Data
@@ -1158,6 +1229,14 @@ public static class ChatPrefs
         public List<string> RecentEmoji { get; set; } = new();
         /// <summary>The stickers sent last (their ids), newest first.</summary>
         public List<string> RecentStickers { get; set; } = new();
+        /// <summary>Where the Messages window was, and its size: left, top, width, height.</summary>
+        public double[]? Window { get; set; }
+        /// <summary>The Messages window stays on top of the others.</summary>
+        public bool WindowOnTop { get; set; }
+        /// <summary>The shortcut that opens the Messages window from anywhere: on, and its keys (Ctrl + Alt + M at first).</summary>
+        public bool ShortcutOn { get; set; } = true;
+        public int ShortcutModifiers { get; set; } = (int)(System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Alt);
+        public string ShortcutKey { get; set; } = nameof(System.Windows.Input.Key.M);
     }
     private const int RecentEmojiCount = 16;
 
@@ -1179,6 +1258,26 @@ public static class ChatPrefs
         var d = Load();
         d.Muted.Remove(peerId);
         if (muted) d.Muted.Add(peerId);
+        Save(d);
+    }
+
+    /// <summary>Where the Messages window was (null: it never was open).</summary>
+    public static Rect? WindowPlace() => Load().Window is [var l, var t, var w, var h] && w > 0 && h > 0 ? new Rect(l, t, w, h) : null;
+    public static void SaveWindowPlace(Rect r) { var d = Load(); d.Window = new[] { r.Left, r.Top, r.Width, r.Height }; Save(d); }
+    public static bool WindowOnTop() => Load().WindowOnTop;
+    public static void SetWindowOnTop(bool on) { var d = Load(); d.WindowOnTop = on; Save(d); }
+
+    public static (bool On, System.Windows.Input.ModifierKeys Modifiers, System.Windows.Input.Key Key) Shortcut()
+    {
+        var d = Load();
+        var key = Enum.TryParse<System.Windows.Input.Key>(d.ShortcutKey, out var k) ? k : System.Windows.Input.Key.M;
+        return (d.ShortcutOn, (System.Windows.Input.ModifierKeys)d.ShortcutModifiers, key);
+    }
+
+    public static void SaveShortcut(bool on, System.Windows.Input.ModifierKeys modifiers, System.Windows.Input.Key key)
+    {
+        var d = Load();
+        d.ShortcutOn = on; d.ShortcutModifiers = (int)modifiers; d.ShortcutKey = key.ToString();
         Save(d);
     }
 

@@ -1,0 +1,89 @@
+<Window x:Class="Ocean.App.Views.ChatWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:Ocean.App.Views"
+        Title="Messages" Width="400" Height="640" MinWidth="340" MinHeight="440"
+        Background="{StaticResource Bg1}" Foreground="{StaticResource Text}" FontFamily="{StaticResource UiFont}" ShowInTaskbar="True">
+    <!--
+        Messages in a window of their own (DataContext: ChatViewModel), small enough to sit beside other work. Narrow:
+        the list, or one conversation with a back arrow (its badge: what waits in the others). Wide (640 px and more):
+        the list beside the conversation, as on the Messages page.
+    -->
+    <Window.TaskbarItemInfo><TaskbarItemInfo x:Name="Taskbar"/></Window.TaskbarItemInfo>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ChatStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+            <!-- keep on top: lit while on -->
+            <Style x:Key="PinBtn" TargetType="ToggleButton" BasedOn="{StaticResource BtnIcon}">
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Width" Value="30"/>
+                <Setter Property="Height" Value="30"/>
+                <Setter Property="Content" Value="&#xE718;"/>
+                <Setter Property="ToolTip" Value="Keep on top of other windows"/>
+                <Setter Property="AutomationProperties.Name" Value="Keep on top"/>
+                <Style.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                        <Setter Property="Background" Value="{StaticResource AccentSoft}"/>
+                        <Setter Property="ToolTip" Value="On top of other windows: click to let it go behind"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="ListColumn" Width="*"/>
+            <ColumnDefinition x:Name="ThreadColumn" Width="0"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- the conversations -->
+        <Border x:Name="ListPane" Background="{StaticResource Bg0}" BorderBrush="{StaticResource Border}">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <DockPanel Margin="18,12,10,8">
+                    <ToggleButton x:Name="ListPin" DockPanel.Dock="Right" Style="{StaticResource PinBtn}" Margin="2,0,0,0" Click="Pin_Click"/>
+                    <v:NewMessageButton x:Name="New" DockPanel.Dock="Right" IconOnly="True" Picked="New_Picked"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Messages" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="UnreadLine" Style="{StaticResource Dim}" FontSize="11.5" Visibility="Collapsed"/>
+                    </StackPanel>
+                </DockPanel>
+                <ListBox x:Name="List" Grid.Row="1" ItemsSource="{Binding Conversations}" ItemContainerStyle="{StaticResource ConvItem}" ItemTemplate="{StaticResource ConversationTemplate}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
+                         Padding="0,0,0,8" SelectionChanged="List_SelectionChanged" KeyDown="List_KeyDown" AutomationProperties.Name="Conversations"/>
+                <!-- no conversation yet -->
+                <StackPanel Grid.Row="1" Margin="20,24,20,0" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="&#xE8F2;" Style="{StaticResource Icon}" FontSize="28" Foreground="{StaticResource AccentDim}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="No conversations yet" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,0"
+                               Text="Write to anyone on the network with + (Ctrl+N). Messages stay on your two PCs only."/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- the conversation chosen (wide: nothing chosen yet says so) -->
+        <Grid x:Name="ThreadPane" Grid.Column="1">
+            <v:ChatThreadView x:Name="Thread" DataContext="{Binding WindowThread}" BackRequested="Back"
+                              Visibility="{Binding DataContext.WindowThread, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource NullToVis}}"/>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24,0"
+                        Visibility="{Binding WindowThread, Converter={StaticResource NullToVisInv}}">
+                <TextBlock Text="&#xE8F2;" Style="{StaticResource Icon}" FontSize="30" Foreground="{StaticResource AccentDim}" HorizontalAlignment="Center"/>
+                <TextBlock Text="Choose a conversation" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                <TextBlock Text="Or start one with + (Ctrl+N)." Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- a short word (a video that can't play...): over the top, gone by itself -->
+        <Border x:Name="Note" Grid.ColumnSpan="2" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="16,64,16,0" MaxWidth="420"
+                Background="{StaticResource Bg3}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Padding="14,9"
+                Visibility="Collapsed" IsHitTestVisible="False">
+            <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black"/></Border.Effect>
+            <StackPanel>
+                <TextBlock x:Name="NoteTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="NoteText" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

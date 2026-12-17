@@ -83,6 +83,10 @@ public partial class App : Application
             // chat: a message while the window is away gets Ocean's corner notice; "read" needs the window in front
             _vm.Chat.ShowNotice = ChatNoticeWindow.Open;
             _vm.Chat.ShowWindow = ShowWindow;
+            _vm.Chat.ShowChatWindow = peer => ChatWindow.Open(_vm.Chat, peer);
+            // Messages from anywhere: the shortcut opens the Messages window (again: puts it away)
+            MessagesShortcut.Changed += UpdateTray;
+            MessagesShortcut.Start(() => ChatWindow.Toggle(_vm.Chat));
             void active() => _vm.Chat.WindowActive = _window.IsVisible && _window.IsActive && _window.WindowState != WindowState.Minimized;
             _window.Activated += (_, _) => active();
             _window.Deactivated += (_, _) => active();
@@ -108,6 +112,7 @@ public partial class App : Application
     {
         if (_tray is null || _vm is null) return;
         _tray.OpenRequested += () => Dispatcher.InvokeAsync(ShowWindow);
+        _tray.MessagesRequested += () => Dispatcher.InvokeAsync(() => ChatWindow.Open(_vm.Chat, null));
         _tray.SettingsRequested += () => Dispatcher.InvokeAsync(() => { ShowWindow(); OpenPage("settings"); });
         _tray.ExitRequested += () => Dispatcher.InvokeAsync(() => ExitApp(stopService: false));
         _tray.ExitAndStopRequested += () => Dispatcher.InvokeAsync(() => ExitApp(stopService: true));
@@ -143,6 +148,7 @@ public partial class App : Application
         var unread = _vm.Chat.Unread;
         _tray.SetBadge(_vm.TotalNew > 0 || unread > 0);
         _tray.SetPaused(_vm.SharingPaused);
+        _tray.SetMessages(unread, MessagesShortcut.On && !MessagesShortcut.Taken ? MessagesShortcut.Text : null);
         var rec = _vm.Record;
         _tray.SetRecording(rec.IsRecording && !rec.Saving, rec.Paused, rec.ElapsedText, rec.RecordAgainText);
         _tray.SetText(rec.IsRecording
@@ -181,6 +187,8 @@ public partial class App : Application
         finally
         {
             _vm?.Shutdown();
+            ChatWindow.Current?.Close();
+            MessagesShortcut.Stop();
             _window?.ForceClose();
             _tray?.Dispose();
             Shutdown();
@@ -199,6 +207,7 @@ public partial class App : Application
     {
         AppLog.Info("App", $"exit (code {e.ApplicationExitCode})");
         _vm?.Calls.Dispose();
+        MessagesShortcut.Stop();
         _tray?.Dispose();
         _instance?.Dispose();
         base.OnExit(e);

@@ -18,7 +18,25 @@ public partial class ChatThreadView : UserControl
     public static readonly DependencyProperty DockedProperty =
         DependencyProperty.Register(nameof(Docked), typeof(bool), typeof(ChatThreadView), new PropertyMetadata(false));
 
-    /// <summary>Docked beside a page: shows "Open in Messages" and a close button.</summary>
+    public static readonly DependencyProperty CanGoBackProperty =
+        DependencyProperty.Register(nameof(CanGoBack), typeof(bool), typeof(ChatThreadView), new PropertyMetadata(false));
+    public static readonly DependencyProperty BackBadgeProperty =
+        DependencyProperty.Register(nameof(BackBadge), typeof(int), typeof(ChatThreadView), new PropertyMetadata(0));
+
+    /// <summary>In the narrow Messages window: a back arrow to the list of conversations (<see cref="BackRequested"/>).</summary>
+    public bool CanGoBack { get => (bool)GetValue(CanGoBackProperty); set => SetValue(CanGoBackProperty, value); }
+    /// <summary>Unread messages in the other conversations, on the back arrow.</summary>
+    public int BackBadge { get => (int)GetValue(BackBadgeProperty); set => SetValue(BackBadgeProperty, value); }
+    public static readonly DependencyProperty HeaderExtraProperty =
+        DependencyProperty.Register(nameof(HeaderExtra), typeof(object), typeof(ChatThreadView), new PropertyMetadata(null));
+
+    /// <summary>Buttons the host puts in the header, before the conversation's menu.</summary>
+    public object? HeaderExtra { get => GetValue(HeaderExtraProperty); set => SetValue(HeaderExtraProperty, value); }
+
+    /// <summary>The back arrow (or Esc) was pressed.</summary>
+    public event Action? BackRequested;
+
+    /// <summary>Docked beside a page: shows "Open in Messages", "Move to a separate window" and a close button.</summary>
     public bool Docked
     {
         get => (bool)GetValue(DockedProperty);
@@ -180,4 +198,6 @@ public partial class ChatThreadView : UserControl
 
     private void Close_Click(object sender, RoutedEventArgs e) => Main?.Chat.CloseDockCommand.Execute(null);
     private void OpenInMessages_Click(object sender, RoutedEventArgs e) => Main?.Chat.OpenInMessagesCommand.Execute(null);
+    private void PopOut_Click(object sender, RoutedEventArgs e) => Main?.Chat.PopOutCommand.Execute(_thread);
+    private void Back_Click(object sender, RoutedEventArgs e) => BackRequested?.Invoke();
 }

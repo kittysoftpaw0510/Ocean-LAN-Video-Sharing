@@ -97,7 +97,8 @@ public partial class MainWindow : Window, IDialogs
 
     // ------------------------------------------------------------------ IDialogs
 
-    private Window? Owner_ => IsVisible ? this : null;
+    /// <summary>Over the window it was asked from: the Messages window when that is in front, else this one (when shown).</summary>
+    private Window? Owner_ => ChatWindow.Current is { IsActive: true } chat ? chat : IsVisible ? this : null;
 
     public Task<string?> AskPasswordAsync(string title, string subtitle)
         => Task.FromResult(PasswordWindow.Show(Owner_, title, subtitle));

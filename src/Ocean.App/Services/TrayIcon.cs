@@ -8,6 +8,7 @@ public sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon _icon;
     private readonly ToolStripMenuItem _pause;
+    private readonly ToolStripMenuItem _messages;
     private static readonly int TraySize = Math.Max(16, SystemInformation.SmallIconSize.Width);
     private readonly Icon _plain = IconFactory.CreateIcon(TraySize);
     private readonly Icon _badged = IconFactory.CreateIcon(TraySize, badge: true);
@@ -18,6 +19,8 @@ public sealed class TrayIcon : IDisposable
     private bool _isRecording, _isPaused;
 
     public event Action? OpenRequested;
+    /// <summary>"Messages": the Messages window, on its own (Ocean's window stays as it is).</summary>
+    public event Action? MessagesRequested;
     public event Action? SettingsRequested;
     public event Action? ExitRequested;
     public event Action? ExitAndStopRequested;
@@ -32,6 +35,8 @@ public sealed class TrayIcon : IDisposable
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("Open Ocean", null, (_, _) => OpenRequested?.Invoke()) { Font = new Font(Control.DefaultFont, FontStyle.Bold) });
+        _messages = new ToolStripMenuItem("Messages", null, (_, _) => MessagesRequested?.Invoke());
+        menu.Items.Add(_messages);
         menu.Items.Add(new ToolStripMenuItem("Settings", null, (_, _) => SettingsRequested?.Invoke()));
         menu.Items.Add(new ToolStripSeparator());
         // recording, straight from here: no need to open Ocean's window
@@ -79,6 +84,14 @@ public sealed class TrayIcon : IDisposable
     private void ApplyIcon() => _icon.Icon = _isRecording ? (_isPaused ? _recordingPaused : _recording) : _badge ? _badged : _plain;
 
     public void SetPaused(bool paused) => _pause.Checked = paused;
+
+    /// <summary>"Messages (2 unread)", with the shortcut that opens it from anywhere on its right (null: none).</summary>
+    public void SetMessages(int unread, string? shortcut)
+    {
+        _messages.Text = unread > 0 ? $"Messages  ({unread} unread)" : "Messages";
+        _messages.ShortcutKeyDisplayString = shortcut ?? "";
+        _messages.ShowShortcutKeys = shortcut is not null;
+    }
 
     public void Dispose()
     {

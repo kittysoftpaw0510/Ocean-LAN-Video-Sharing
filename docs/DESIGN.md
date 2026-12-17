@@ -780,6 +780,19 @@ itself when that PC is back.
   on Messages, on the node in the list and on the tray icon. A message while the window is away: Ocean's own notice
   bottom right, with a reply box, Open and Mute (muted conversations, `%LocalAppData%\Ocean\chat.json`, only count);
   in front but elsewhere: a toast. Nothing pops up during a call (`CallsViewModel.InCall`), the badge still counts.
+- The Messages window (`Views.ChatWindow`, one at a time): messages on their own, small, beside other work. Opened
+  from the Messages page (the button beside New), a docked conversation ("Move to a separate window": it leaves the
+  page), the tray menu's Messages (with the unread count), a notice's Open while the window is open, and a shortcut
+  that works in any app (`Services.MessagesShortcut` over `GlobalHotkey`, RegisterHotKey on a message-only window;
+  Ctrl + Alt + M at first, changed or turned off in Settings › Messages, this Windows user's, saved at once; pressed
+  with the window in front it is minimised; keys another app holds are refused and the old ones stay). Narrow, it
+  shows the list or one conversation with a back arrow (Esc), whose badge counts what waits in the others; from
+  640 px the list stands beside the conversation. Unasked, it opens at the one conversation with unread messages,
+  the list when several have some, else the conversation it showed last. In front, its conversation counts as read
+  and nothing pops up in the corner (`ChatViewModel.WindowThread`, `ChatWindowActive`); what can't be done there
+  (a video that won't play) shows as a short note in it; a video or someone's page opens in Ocean's window, which
+  comes forward. It remembers its place and size (back on the main screen if that screen is gone) and Keep on top
+  (`chat.json`); the taskbar button carries the unread count. Ctrl+N writes to someone, Ctrl+W closes it.
 
 ## User pictures (`Ocean.Service.State.AvatarStore`, app: `Services.Avatars`, `Controls.AvatarView`, `AvatarCropWindow`)
 

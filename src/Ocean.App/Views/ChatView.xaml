@@ -5,48 +5,9 @@
              xmlns:c="clr-namespace:Ocean.App.Controls">
     <!-- Library › Messages (DataContext: ChatViewModel): every conversation, newest first, and the one chosen. -->
     <UserControl.Resources>
-        <!-- right-click on a conversation (PlacementTarget = the row, its Tag = ChatViewModel) -->
-        <ContextMenu x:Key="ConvMenu" x:Shared="False">
-            <MenuItem Header="{Binding MuteMenu}" Command="{Binding PlacementTarget.Tag.ToggleMuteConversationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}">
-                <MenuItem.Icon><TextBlock Text="&#xE7ED;" Style="{StaticResource Icon}"/></MenuItem.Icon>
-            </MenuItem>
-            <Separator/>
-            <MenuItem Header="Clear messages…" Command="{Binding PlacementTarget.Tag.ClearConversationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"
-                      ToolTip="Empty it on this PC; the conversation stays (they keep their copy)">
-                <MenuItem.Icon><TextBlock Text="&#xE894;" Style="{StaticResource Icon}"/></MenuItem.Icon>
-            </MenuItem>
-            <MenuItem Header="Delete conversation…" Command="{Binding PlacementTarget.Tag.DeleteConversationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"
-                      ToolTip="Remove it from this PC and from the list (they keep their copy)">
-                <MenuItem.Icon><TextBlock Text="&#xE74D;" Style="{StaticResource Icon}" Foreground="{StaticResource Danger}"/></MenuItem.Icon>
-            </MenuItem>
-        </ContextMenu>
-
-        <Style x:Key="ConvItem" TargetType="ListBoxItem">
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
-            <Setter Property="ContextMenu" Value="{StaticResource ConvMenu}"/>
-            <Setter Property="Margin" Value="8,1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="10,8">
-                            <ContentPresenter/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/></Trigger>
-                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource Bg3}"/></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <!-- a person in New's list: as a conversation looks, without a conversation's menu -->
-        <Style x:Key="PeerItem" TargetType="ListBoxItem" BasedOn="{StaticResource ConvItem}">
-            <Setter Property="ContextMenu" Value="{x:Null}"/>
-            <Setter Property="Margin" Value="0,1"/>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ChatStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </UserControl.Resources>
 
     <Grid>
@@ -62,101 +23,15 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <DockPanel Margin="24,12,16,10">
-                <Button x:Name="NewButton" DockPanel.Dock="Right" Click="New_Click" ToolTip="Write to someone on the network" AutomationProperties.Name="New message">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE710;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,7,0"/>
-                        <TextBlock Text="New"/>
-                    </StackPanel>
-                </Button>
-                <!-- New: whom to write to, found by typing (however many PCs there are), online first -->
-                <Popup x:Name="NewPopup" PlacementTarget="{Binding ElementName=NewButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
-                       PopupAnimation="Fade" Opened="NewPopup_Opened" Closed="NewPopup_Closed">
-                    <Border Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Width="290" Margin="0,6,0,0" Padding="8">
-                        <DockPanel>
-                            <Grid DockPanel.Dock="Top">
-                                <TextBox x:Name="NewSearch" Padding="30,6,8,6" TextChanged="NewSearch_TextChanged" PreviewKeyDown="NewSearch_PreviewKeyDown"
-                                         AutomationProperties.Name="Find someone"/>
-                                <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="12" Foreground="{StaticResource TextDim}" Margin="11,0,0,0"
-                                           VerticalAlignment="Center" IsHitTestVisible="False"/>
-                                <TextBlock Text="Find someone" Foreground="{StaticResource TextDim}" Margin="31,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
-                                           Visibility="{Binding Text.Length, ElementName=NewSearch, Converter={StaticResource ZeroToVis}}"/>
-                            </Grid>
-                            <TextBlock x:Name="NewNone" DockPanel.Dock="Top" Style="{StaticResource Muted}" Margin="6,12,6,6" TextWrapping="Wrap" Visibility="Collapsed"/>
-                            <ListBox x:Name="NewList" MaxHeight="300" Margin="0,6,0,0" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource PeerItem}"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                     VirtualizingPanel.IsVirtualizing="True" PreviewMouseLeftButtonUp="NewList_Pick" KeyDown="NewList_KeyDown">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                            <Grid VerticalAlignment="Center">
-                                                <c:AvatarView Width="28" Height="28" PeerId="{Binding Id}" Initials="{Binding Initials}"/>
-                                                <Ellipse x:Name="Dot" Width="9" Height="9" Fill="{StaticResource TextDim}" Stroke="{StaticResource Bg2}" StrokeThickness="2"
-                                                         HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-2,-2"/>
-                                            </Grid>
-                                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock x:Name="Who" Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock x:Name="Where" Text="Offline" Style="{StaticResource Dim}" FontSize="11" TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
-                                        </Grid>
-                                        <DataTemplate.Triggers>
-                                            <DataTrigger Binding="{Binding Online}" Value="True">
-                                                <Setter TargetName="Dot" Property="Fill" Value="{StaticResource New}"/>
-                                                <Setter TargetName="Where" Property="Text" Value="{Binding Host}"/>
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding Online}" Value="False">
-                                                <Setter TargetName="Who" Property="Foreground" Value="{StaticResource TextMuted}"/>
-                                            </DataTrigger>
-                                        </DataTemplate.Triggers>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </DockPanel>
-                    </Border>
-                </Popup>
+                <!-- Messages in a window of their own: small, beside whatever else is on the screen -->
+                <Button DockPanel.Dock="Right" Style="{StaticResource BtnIcon}" FontSize="14" Margin="6,0,0,0" Content="&#xE8A7;" Command="{Binding OpenWindowCommand}"
+                        ToolTip="Open Messages in a separate window" AutomationProperties.Name="Open Messages in a separate window"/>
+                <v:NewMessageButton x:Name="New" DockPanel.Dock="Right" Picked="New_Picked"/>
                 <TextBlock Text="Messages" Style="{StaticResource H1}" VerticalAlignment="Center"/>
             </DockPanel>
 
-            <ListBox Grid.Row="1" ItemsSource="{Binding Conversations}" SelectedItem="{Binding SelectedConversation, Mode=TwoWay}" ItemContainerStyle="{StaticResource ConvItem}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Grid VerticalAlignment="Center">
-                                <c:AvatarView x:Name="Avatar" Width="38" Height="38" PeerId="{Binding PeerId}" Initials="{Binding Initials}"/>
-                                <Ellipse x:Name="Presence" Width="11" Height="11" Fill="{StaticResource TextDim}" Stroke="{StaticResource Bg0}" StrokeThickness="2"
-                                         HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-2,-2"/>
-                            </Grid>
-                            <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center">
-                                <DockPanel>
-                                    <TextBlock x:Name="When" DockPanel.Dock="Right" Text="{Binding WhenText}" Style="{StaticResource Dim}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="MutedGlyph" DockPanel.Dock="Right" Text="&#xE7ED;" Style="{StaticResource Icon}" FontSize="10" Foreground="{StaticResource TextDim}" Margin="6,1,0,0"
-                                               VerticalAlignment="Center" Visibility="{Binding Muted, Converter={StaticResource BoolToVis}}" ToolTip="Muted"/>
-                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                </DockPanel>
-                                <DockPanel Margin="0,2,0,0">
-                                    <Border DockPanel.Dock="Right" Style="{StaticResource Badge}" Background="{StaticResource Blue}" Margin="8,0,0,0"
-                                            Visibility="{Binding Unread, Converter={StaticResource CountToVis}}">
-                                        <TextBlock Text="{Binding Unread}" FontSize="11" FontWeight="SemiBold" Foreground="#0A1120"/>
-                                    </Border>
-                                    <TextBlock DockPanel.Dock="Right" Text="&#xE823;" Style="{StaticResource Icon}" FontSize="11" Foreground="{StaticResource Warn}" Margin="8,1,0,0" VerticalAlignment="Center"
-                                               ToolTip="Messages waiting for this PC" Visibility="{Binding Waiting, Converter={StaticResource CountToVis}}"/>
-                                    <TextBlock x:Name="Preview" Text="{Binding PreviewText}" Style="{StaticResource Dim}" TextTrimming="CharacterEllipsis"/>
-                                </DockPanel>
-                            </StackPanel>
-                        </Grid>
-                        <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding Online}" Value="True"><Setter TargetName="Presence" Property="Fill" Value="{StaticResource New}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding Unread, Converter={StaticResource Equals}, ConverterParameter=0}" Value="False">
-                                <Setter TargetName="Preview" Property="Foreground" Value="{StaticResource Text}"/>
-                                <Setter TargetName="When" Property="Foreground" Value="{StaticResource Blue}"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding TypingNow}" Value="True"><Setter TargetName="Preview" Property="Foreground" Value="{StaticResource Accent}"/></DataTrigger>
-                        </DataTemplate.Triggers>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Conversations}" SelectedItem="{Binding SelectedConversation, Mode=TwoWay}" ItemContainerStyle="{StaticResource ConvItem}" ItemTemplate="{StaticResource ConversationTemplate}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"/>
 
             <!-- no conversation yet -->
             <StackPanel Grid.Row="1" Margin="24,10,24,0" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
