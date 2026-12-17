@@ -20,19 +20,27 @@ public sealed class StickerView : Image
     public string? Sticker { get => (string?)GetValue(StickerProperty); set => SetValue(StickerProperty, value); }
     public bool Animate { get => (bool)GetValue(AnimateProperty); set => SetValue(AnimateProperty, value); }
 
+    /// <summary>The moving pictures while this shows them: held here, so they're let go when no sticker moves.</summary>
+    private object? _frames;
+
     public StickerView()
     {
         Stretch = Stretch.Uniform;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
         Loaded += (_, _) => Update();
-        Unloaded += (_, _) => BeginAnimation(SourceProperty, null);
+        Unloaded += (_, _) => { BeginAnimation(SourceProperty, null); _frames = null; };
     }
 
     private void Update()
     {
         BeginAnimation(SourceProperty, null);
-        var a = Stickers.AnimationOf(Sticker);
-        Source = a?.First;
-        if (a?.Frames is { } frames && Animate && IsLoaded) BeginAnimation(SourceProperty, frames);
+        _frames = null;
+        Source = Stickers.StillOf(Sticker);
+        if (!Animate || !IsLoaded) return;
+        if (Stickers.AnimationOf(Sticker) is { } frames)
+        {
+            _frames = frames;
+            BeginAnimation(SourceProperty, frames);
+        }
     }
 }

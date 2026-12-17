@@ -795,13 +795,6 @@ public sealed partial class ChatThreadVm : ObservableObject
         catch (Exception ex) { _main.Error("Couldn't send the sticker", ex); }
     }
 
-    /// <summary>The picker's stickers: the ones used lately first, then the pack's groups.</summary>
-    public static IReadOnlyList<Stickers.Group> StickerGroups()
-    {
-        var recent = ChatPrefs.RecentStickers().Select(Stickers.Find).OfType<Stickers.Sticker>().ToList();
-        return recent.Count == 0 ? Stickers.Groups : new[] { new Stickers.Group("Used lately", recent) }.Concat(Stickers.Groups).ToList();
-    }
-
     /// <summary>A file of this PC into the box (picked, or dropped on the conversation): it goes with the next message.</summary>
     public void AttachFile(string path)
     {

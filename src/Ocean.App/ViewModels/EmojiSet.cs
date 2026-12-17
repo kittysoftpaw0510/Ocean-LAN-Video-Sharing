@@ -3,26 +3,120 @@ using System.Text;
 
 namespace Ocean.App.ViewModels;
 
-/// <summary>The emoji the chat's picker offers, by group (the ones used last come first, see <see cref="ChatPrefs"/>).</summary>
+/// <summary>
+/// The emoji the chat's picker offers, by group (the ones used last come first, see <see cref="ChatPrefs"/>): Unicode's
+/// emoji up to Emoji 12.0, which Windows 10's Segoe UI Emoji draws, one character each. Not offered: skin tones,
+/// flags and joined ones (WPF draws those in pieces), nor clock faces, arrows, keycaps, zodiac and the like.
+/// </summary>
 public static class EmojiSet
 {
     public sealed record Group(string Name, IReadOnlyList<string> Items);
 
-    private static string[] Split(string list) => list.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    private static string[] Split(string list) => list.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
     public static readonly IReadOnlyList<Group> All = new Group[]
     {
-        new("Smileys", Split("😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 😉 😌 😍 🥰 😘 😋 😛 😜 🤪 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤯 😳 😱 😨 😰 😓 🤗 🤔 🤭 🤫 😶 😐 😑 😬 🙄 😯 😮 😲 🥱 😴 🤤 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👻 💀 🤖 👽 💩")),
-        new("Hands and people", Split("👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 👏 🙌 👐 🤲 🙏 🤝 💪 ✍️ 🤳 👀 🧠 🙋 🙅 🙆 🤷 🤦 🙇")),
-        new("Hearts and signs", Split("❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 💕 💞 💓 💗 💖 💘 💝 ✨ ⭐ 🌟 💫 🔥 💯 ✅ ❌ ❗ ❓ ⚠️ 💤 💬 💭 🎵 🎶 ➕ ➖ 🆗 🆒 🆕")),
-        new("Things", Split("🎉 🎊 🎈 🎁 🏆 🥇 🎯 🎮 🎬 📺 🎧 📷 💻 📱 ⏰ 📌 📎 💡 🔑 🔒 📁 📝 📅 📢 🚀 ⚽ 🏀 🎸")),
-        new("Food and drink", Split("☕ 🍵 🍺 🍻 🥂 🍷 🍕 🍔 🍟 🌭 🌮 🍿 🍩 🍪 🍰 🎂 🍫 🍦 🍎 🍌 🍉 🍓")),
-        new("Nature", Split("🐶 🐱 🐭 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦄 🐝 🦋 🐢 🐍 🐙 🐬 🐳 🌸 🌹 🌻 🌲 🌵 🍀 🌈 ☀️ 🌙 ⛄ ⚡ 🌊")),
+        new("Smileys and feelings", Split("""
+            😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇
+            🥰 😍 🤩 😘 😗 ☺️ 😚 😙
+            😋 😛 😜 🤪 😝 🤑
+            🤗 🤭 🤫 🤔
+            🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 🤥
+            😌 😔 😪 🤤 😴
+            😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯
+            🤠 🥳
+            😎 🤓 🧐
+            😕 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱
+            😤 😡 😠 🤬 😈 👿 💀 ☠️
+            💩 🤡 👹 👺 👻 👽 👾 🤖
+            😺 😸 😹 😻 😼 😽 🙀 😿 😾
+            🙈 🙉 🙊
+            💋 💌 💘 💝 💖 💗 💓 💞 💕 💟 ❣️ 💔 ❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 💯 💢 💥 💫 💦 💨 🕳️ 💣 💬 🗨️ 🗯️ 💭 💤
+            """)),
+        new("People and hands", Split("""
+            👋 🤚 🖐️ ✋ 🖖
+            👌 🤏 ✌️ 🤞 🤟 🤘 🤙
+            👈 👉 👆 🖕 👇 ☝️
+            👍 👎 ✊ 👊 🤛 🤜
+            👏 🙌 👐 🤲 🤝 🙏
+            ✍️ 💅 🤳
+            💪 🦾 🦿 🦵 🦶 👂 🦻 👃 🧠 🦷 🦴 👀 👁️ 👅 👄
+            👶 🧒 👦 👧 🧑 👱 👨 🧔 👩 🧓 👴 👵
+            🙍 🙎 🙅 🙆 💁 🙋 🧏 🙇 🤦 🤷
+            👮 🕵️ 💂 👷 🤴 👸 👳 👲 🧕 🤵 👰 🤰 🤱
+            👼 🎅 🤶 🦸 🦹 🧙 🧚 🧛 🧜 🧝 🧞 🧟
+            💆 💇 🚶 🧍 🧎 🏃 💃 🕺 🕴️ 👯 🧖 🧗
+            🤺 🏇 ⛷️ 🏂 🏌️ 🏄 🚣 🏊 ⛹️ 🏋️ 🚴 🚵 🤸 🤼 🤽 🤾 🤹
+            🧘 🛀 🛌
+            👭 👫 👬 💏 💑 👪
+            🗣️ 👤 👥 👣
+            """)),
+        new("Animals and nature", Split("""
+            🐵 🐒 🦍 🦧 🐶 🐕 🦮 🐩 🐺 🦊 🦝 🐱 🐈 🦁 🐯 🐅 🐆 🐴 🐎 🦄 🦓 🦌 🐮 🐂 🐃 🐄 🐷 🐖 🐗 🐽 🐏 🐑 🐐 🐪 🐫 🦙 🦒 🐘 🦏 🦛 🐭 🐁 🐀 🐹 🐰 🐇 🐿️ 🦔 🦇 🐻 🐨 🐼 🦥 🦦 🦨 🦘 🦡 🐾
+            🦃 🐔 🐓 🐣 🐤 🐥 🐦 🐧 🕊️ 🦅 🦆 🦢 🦉 🦩 🦚 🦜
+            🐸
+            🐊 🐢 🦎 🐍 🐲 🐉 🦕 🦖
+            🐳 🐋 🐬 🐟 🐠 🐡 🦈 🐙 🐚
+            🐌 🦋 🐛 🐜 🐝 🐞 🦗 🕷️ 🕸️ 🦂 🦟 🦠
+            💐 🌸 💮 🏵️ 🌹 🥀 🌺 🌻 🌼 🌷
+            🌱 🌲 🌳 🌴 🌵 🌾 🌿 ☘️ 🍀 🍁 🍂 🍃
+            """)),
+        new("Food and drink", Split("""
+            🍇 🍈 🍉 🍊 🍋 🍌 🍍 🥭 🍎 🍏 🍐 🍑 🍒 🍓 🥝 🍅 🥥
+            🥑 🍆 🥔 🥕 🌽 🌶️ 🥒 🥬 🥦 🧄 🧅 🍄 🥜 🌰
+            🍞 🥐 🥖 🥨 🥯 🥞 🧇 🧀 🍖 🍗 🥩 🥓 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🥙 🧆 🥚 🍳 🥘 🍲 🥣 🥗 🍿 🧈 🧂 🥫
+            🍱 🍘 🍙 🍚 🍛 🍜 🍝 🍠 🍢 🍣 🍤 🍥 🥮 🍡 🥟 🥠 🥡
+            🦀 🦞 🦐 🦑 🦪
+            🍦 🍧 🍨 🍩 🍪 🎂 🍰 🧁 🥧 🍫 🍬 🍭 🍮 🍯
+            🍼 🥛 ☕ 🍵 🍶 🍾 🍷 🍸 🍹 🍺 🍻 🥂 🥃 🥤 🧃 🧉 🧊
+            🥢 🍽️ 🍴 🥄 🔪 🏺
+            """)),
+        new("Travel and places", Split("""
+            🌍 🌎 🌏 🌐 🗺️ 🗾 🧭
+            🏔️ ⛰️ 🌋 🗻 🏕️ 🏖️ 🏜️ 🏝️ 🏞️
+            🏟️ 🏛️ 🏗️ 🧱 🏘️ 🏚️ 🏠 🏡 🏢 🏣 🏤 🏥 🏦 🏨 🏩 🏪 🏫 🏬 🏭 🏯 🏰 💒 🗼 🗽
+            ⛲ ⛺ 🌁 🌃 🏙️ 🌄 🌅 🌆 🌇 🌉 ♨️ 🎠 🎡 🎢 💈 🎪
+            🚂 🚃 🚄 🚅 🚆 🚇 🚈 🚉 🚊 🚝 🚞 🚋 🚌 🚍 🚎 🚐 🚑 🚒 🚓 🚔 🚕 🚖 🚗 🚘 🚙 🚚 🚛 🚜 🏎️ 🏍️ 🛵 🦽 🦼 🛺 🚲 🛴 🛹 🚏 🛣️ 🛤️ 🛢️ ⛽ 🚨 🚥 🚦 🛑 🚧
+            ⚓ ⛵ 🛶 🚤 🛳️ ⛴️ 🛥️ 🚢
+            ✈️ 🛩️ 🛫 🛬 🪂 💺 🚁 🚟 🚠 🚡 🛰️ 🚀 🛸
+            🛎️ 🧳
+            ⌛ ⏳ ⌚ ⏰ ⏱️ ⏲️ 🕰️
+            🌑 🌒 🌓 🌔 🌕 🌖 🌗 🌘 🌙 🌚 🌛 🌜 🌡️ ☀️ 🌝 🌞 🪐 ⭐ 🌟 🌠 🌌 ☁️ ⛅ ⛈️ 🌤️ 🌥️ 🌦️ 🌧️ 🌨️ 🌩️ 🌪️ 🌫️ 🌬️ 🌀 🌈 🌂 ☂️ ☔ ⛱️ ⚡ ❄️ ☃️ ⛄ ☄️ 🔥 💧 🌊
+            """)),
+        new("Activities", Split("""
+            🎃 🎄 🎆 🎇 🧨 ✨ 🎈 🎉 🎊 🎋 🎍 🎎 🎏 🎐 🎑 🧧 🎀 🎁 🎗️ 🎟️ 🎫
+            🎖️ 🏆 🏅 🥇 🥈 🥉
+            ⚽ ⚾ 🥎 🏀 🏐 🏈 🏉 🎾 🥏 🎳 🏏 🏑 🏒 🥍 🏓 🏸 🥊 🥋 🥅 ⛳ ⛸️ 🎣 🤿 🎽 🎿 🛷 🥌
+            🎯 🪀 🪁 🎱 🔮 🧿 🎮 🕹️ 🎰 🎲 🧩 🧸 ♠️ ♥️ ♦️ ♣️ ♟️ 🃏 🀄 🎴
+            🎭 🖼️ 🎨 🧵 🧶
+            """)),
+        new("Objects", Split("""
+            👓 🕶️ 🥽 🥼 🦺 👔 👕 👖 🧣 🧤 🧥 🧦 👗 👘 🥻 🩱 🩲 🩳 👙 👚 👛 👜 👝 🛍️ 🎒 👞 👟 🥾 🥿 👠 👡 🩰 👢 👑 👒 🎩 🎓 🧢 ⛑️ 📿 💄 💍 💎
+            🔇 🔈 🔉 🔊 📢 📣 📯 🔔 🔕
+            🎼 🎵 🎶 🎙️ 🎚️ 🎛️ 🎤 🎧 📻
+            🎷 🎸 🎹 🎺 🎻 🪕 🥁
+            📱 📲 ☎️ 📞 📟 📠
+            🔋 🔌 💻 🖥️ 🖨️ ⌨️ 🖱️ 🖲️ 💽 💾 💿 📀 🧮
+            🎥 🎞️ 📽️ 🎬 📺 📷 📸 📹 📼 🔍 🔎 🕯️ 💡 🔦 🏮 🪔
+            📔 📕 📖 📗 📘 📙 📚 📓 📒 📃 📜 📄 📰 🗞️ 📑 🔖 🏷️
+            💰 💴 💵 💶 💷 💸 💳 🧾 💹 💱 💲
+            ✉️ 📧 📨 📩 📤 📥 📦 📫 📪 📬 📭 📮 🗳️
+            ✏️ ✒️ 🖋️ 🖊️ 🖌️ 🖍️ 📝
+            💼 📁 📂 🗂️ 📅 📆 🗒️ 🗓️ 📇 📈 📉 📊 📋 📌 📍 📎 🖇️ 📏 📐 ✂️ 🗃️ 🗄️ 🗑️
+            🔒 🔓 🔏 🔐 🔑 🗝️
+            🔨 🪓 ⛏️ ⚒️ 🛠️ 🗡️ ⚔️ 🔫 🏹 🛡️ 🔧 🔩 ⚙️ 🗜️ ⚖️ 🦯 🔗 ⛓️ 🧰 🧲
+            ⚗️ 🧪 🧫 🧬 🔬 🔭 📡
+            💉 🩸 💊 🩹 🩺
+            🚪 🛏️ 🛋️ 🪑 🚽 🚿 🛁 🪒 🧴 🧷 🧹 🧺 🧻 🧼 🧽 🧯 🛒
+            🚬 ⚰️ ⚱️ 🗿
+            """)),
+        new("Symbols", Split("""
+            ⚠️ 🚸 ⛔ 🚫 🚳 🚭 🚯 🚱 🚷 📵 🔞 ☢️ ☣️
+            ⚕️ ♾️ ♻️ ⚜️ 🔱 📛 🔰 ⭕ ✅ ☑️ ✔️ ✖️ ❌ ❎ ➕ ➖ ➗ ➰ ➿ 〽️ ✳️ ✴️ ❇️ ‼️ ⁉️ ❓ ❔ ❕ ❗ 〰️ ©️ ®️ ™️
+            🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪ 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ ◼️ ◻️ ◾ ◽ ▪️ ▫️ 🔶 🔷 🔸 🔹 🔺 🔻 💠 🔘 🔳 🔲
+            """)),
     };
 
-    /// <summary>The groups, with the emoji used last on top (when there are any).</summary>
-    public static IReadOnlyList<Group> WithRecent(IReadOnlyList<string> recent)
-        => recent.Count == 0 ? All : new[] { new Group("Used lately", recent) }.Concat(All).ToList();
 
     /// <summary>
     /// Only a few emoji and nothing else ("👍", "😂😂"): shown big, as messengers do. Spaces don't count; a letter,

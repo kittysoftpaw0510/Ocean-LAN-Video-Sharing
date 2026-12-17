@@ -759,12 +759,16 @@ itself when that PC is back.
   invited PC may join until it declines); mine shows Live and Stop sharing while that sharing runs, then Ended.
 - Or a sticker: one of the app's animated stickers, alone (no words with it), sent at once from the picker by the box.
   Only its id travels (`noto/1f602`): both PCs have the pictures, Google's Noto Emoji Animation (CC BY 4.0, credited
-  in the picker and `assets\stickers\LICENSE.txt`), made by `scripts\make-stickers.ps1` into 60 GIFs of 80 px, 10
-  pictures a second, 64 colours, their soft edges blended onto the conversation's colour (about 5 MB, built into
-  Ocean.dll). `Services.Stickers` puts each GIF's pieces together once into whole frozen pictures that every sticker
-  of the kind shares; `Controls.StickerView` plays them, only while on screen, and in the picker only under the mouse.
+  in the picker and `assets\stickers\LICENSE.txt`), made by `scripts\make-stickers.ps1` into 214 GIFs (six groups) of 80
+  px, 10 pictures a second, 64 colours, their soft edges blended onto the conversation's colour (about 18 MB built
+  into Ocean.dll; about 7 MB in the installer, which compresses them). `Services.Stickers` keeps each sticker's first
+  picture (the picker shows all of them still) and puts a GIF's pieces together into whole frozen pictures only to
+  play it, shared by every sticker of the kind and let go when none plays it (all at once would be some 250 MB);
+  `Controls.StickerView` plays them only while on screen, and in the picker only under the mouse.
   A sticker a PC doesn't have shows as its emoji. The picker's other tab puts emoji into the box (Windows + . does
-  too); a message of up to three emoji and nothing else shows big. The last ones used come first
+  too): about 1,100, Unicode's up to Emoji 12.0 (what Windows 10's Segoe UI Emoji draws), one character each, without
+  skin tones, flags, joined ones (WPF draws them in pieces), clock faces, arrows, keycaps or zodiac; the picker makes
+  both tabs once and after that changes only their "Used lately" row; a message of up to three emoji and nothing else shows big. The last ones used come first
   (`%LocalAppData%\Ocean\chat.json`).
 - Local API: `GET /api/chat` (conversations), `GET /api/chat/{peer}?before=&limit=`, `POST /api/chat/{peer}`
   `{text, video?, filePath?, screen?, sticker?}`, `POST /api/chat/{peer}/file/{id}/download`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`

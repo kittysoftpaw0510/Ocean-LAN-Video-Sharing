@@ -24,7 +24,13 @@ public static class Stickers
 
     private static IReadOnlyList<Group>? _groups;
     private static Dictionary<string, Sticker> _byId = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, Animated?> Cache = new(StringComparer.Ordinal);
+    /// <summary>Each sticker's first picture, kept: small (80 px), and the picker shows them all.</summary>
+    private static readonly Dictionary<string, BitmapSource?> Stills = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Each sticker's moving pictures (a few dozen 80 px frames, about a megabyte), shared while a message or the
+    /// picker shows it moving and let go when none does: a hundred and fifty would weigh a lot, kept.
+    /// </summary>
+    private static readonly Dictionary<string, WeakReference<ObjectAnimationUsingKeyFrames>> Moving = new(StringComparer.Ordinal);
 
     public static IReadOnlyList<Group> Groups => _groups ??= Load();
 
@@ -69,25 +75,41 @@ public static class Stickers
         catch (Exception ex) { AppLog.Warn("Chat", "couldn't read the stickers", ex); return Array.Empty<Group>(); }
     }
 
-    /// <summary>A sticker's pictures: the first (still) and all of them as a looping animation, made once and shared.</summary>
-    public sealed record Animated(BitmapSource First, ObjectAnimationUsingKeyFrames? Frames);
-
-    public static Animated? AnimationOf(string? id)
+    /// <summary>A sticker standing still: its first picture.</summary>
+    public static BitmapSource? StillOf(string? id)
     {
         if (Find(id) is not { } s) return null;
-        if (Cache.TryGetValue(s.Id, out var known)) return known;
-        Animated? made = null;
-        try { made = Decode(new Uri($"pack://application:,,,/Assets/Stickers/{s.Code}.gif", UriKind.Absolute)); }
-        catch (Exception ex) { AppLog.Warn("Chat", $"couldn't read the sticker {s.Id}", ex); }
-        Cache[s.Id] = made;
+        if (Stills.TryGetValue(s.Id, out var known)) return known;
+        var made = Read(s, firstOnly: true)?.First;
+        Stills[s.Id] = made;
         return made;
+    }
+
+    /// <summary>A sticker moving: all its pictures, as an animation that loops (null when it has just one).</summary>
+    public static ObjectAnimationUsingKeyFrames? AnimationOf(string? id)
+    {
+        if (Find(id) is not { } s) return null;
+        if (Moving.TryGetValue(s.Id, out var weak) && weak.TryGetTarget(out var alive)) return alive;
+        var made = Read(s, firstOnly: false);
+        if (made is null) return null;
+        Stills.TryAdd(s.Id, made.First);
+        if (made.Frames is { } frames) Moving[s.Id] = new WeakReference<ObjectAnimationUsingKeyFrames>(frames);
+        return made.Frames;
+    }
+
+    private sealed record Animated(BitmapSource First, ObjectAnimationUsingKeyFrames? Frames);
+
+    private static Animated? Read(Sticker s, bool firstOnly)
+    {
+        try { return Decode(new Uri($"pack://application:,,,/Assets/Stickers/{s.Code}.gif", UriKind.Absolute), firstOnly); }
+        catch (Exception ex) { AppLog.Warn("Chat", $"couldn't read the sticker {s.Id}", ex); return null; }
     }
 
     /// <summary>
     /// A GIF's frames are pieces drawn over what was there (where, how long, and what is left after each). They are
     /// put together here into whole pictures, frozen, so every sticker of the kind shares them.
     /// </summary>
-    private static Animated? Decode(Uri uri)
+    private static Animated? Decode(Uri uri, bool firstOnly)
     {
         var res = Application.GetResourceStream(uri);
         if (res is null) return null;
@@ -124,6 +146,7 @@ public static class Stickers
             var shot = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, canvas, w * 4);
             shot.Freeze();
             first ??= shot;
+            if (firstOnly) return new Animated(first, null);
             keys.KeyFrames.Add(new DiscreteObjectKeyFrame(shot, KeyTime.FromTimeSpan(at)));
             at += TimeSpan.FromMilliseconds((delay < 2 ? 10 : delay) * 10);
             if (disposal == 2)

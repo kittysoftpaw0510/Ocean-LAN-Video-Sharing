@@ -348,7 +348,7 @@
                                                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate>
-                                                                        <!-- still until the mouse is on it: sixty moving at once would be a lot -->
+                                                                        <!-- still until the mouse is on it: two hundred moving at once would be a lot -->
                                                                         <Button Style="{StaticResource BtnGhost}" Width="66" Height="66" Padding="4" Tag="{Binding Id}" ToolTip="{Binding Name}"
                                                                                 AutomationProperties.Name="{Binding Name}" Click="StickerPick_Click">
                                                                             <c:StickerView Sticker="{Binding Id}" Animate="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}"/>

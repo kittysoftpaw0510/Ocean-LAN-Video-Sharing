@@ -1,8 +1,10 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Ocean.App.Services;
 using Ocean.App.ViewModels;
 
 namespace Ocean.App.Views;
@@ -102,9 +104,37 @@ public partial class ChatThreadView : UserControl
     private void Picker_Click(object sender, RoutedEventArgs e)
     {
         if (DateTime.UtcNow - _pickerClosed < TimeSpan.FromMilliseconds(250)) return;
-        StickerGroups.ItemsSource = ChatThreadVm.StickerGroups();
-        EmojiGroups.ItemsSource = EmojiSet.WithRecent(ChatPrefs.RecentEmoji());
+        var stickers = ChatPrefs.RecentStickers().Select(Stickers.Find).OfType<Stickers.Sticker>().ToList();
+        _stickers.Show(Stickers.Groups, stickers.Count == 0 ? null : new Stickers.Group("Used lately", stickers), string.Join(" ", stickers.Select(s => s.Id)));
+        var emoji = ChatPrefs.RecentEmoji();
+        _emoji.Show(EmojiSet.All, emoji.Count == 0 ? null : new EmojiSet.Group("Used lately", emoji), string.Join(" ", emoji));
+        StickerGroups.ItemsSource ??= _stickers.Groups;
+        EmojiGroups.ItemsSource ??= _emoji.Groups;
         Picker.IsOpen = true;
+    }
+
+    private readonly Shelf<Stickers.Group> _stickers = new();
+    private readonly Shelf<EmojiSet.Group> _emoji = new();
+
+    /// <summary>
+    /// What a tab of the picker shows: its groups, made once (a thousand emoji take a moment), with the ones used
+    /// lately on top, the only row that changes.
+    /// </summary>
+    private sealed class Shelf<T> where T : class
+    {
+        public ObservableCollection<T> Groups { get; } = new();
+        private string? _recentKey;
+        private bool _hasRecent;
+
+        public void Show(IReadOnlyList<T> all, T? recent, string recentKey)
+        {
+            if (Groups.Count == 0) foreach (var g in all) Groups.Add(g);
+            if (recentKey == _recentKey) return;
+            _recentKey = recentKey;
+            if (_hasRecent) Groups.RemoveAt(0);
+            _hasRecent = recent is not null;
+            if (recent is not null) Groups.Insert(0, recent);
+        }
     }
 
     private void Picker_Closed(object? sender, EventArgs e) => _pickerClosed = DateTime.UtcNow;
