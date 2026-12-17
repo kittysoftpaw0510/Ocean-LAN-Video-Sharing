@@ -396,7 +396,7 @@ public static class PeerApi
         });
 
         // this PC's user picture (as public as its name: any PC of the group may see it). Also as /catalog/avatar:
-        // a bridge of any Ocean version passes that on (it starts like the catalog); one before 1.8.5 refuses /avatar.
+        // a bridge of any Ocean version passes that on (it starts like the catalog); an older one refuses /avatar.
         static IResult Avatar(HttpContext ctx, State.AvatarStore avatar)
         {
             if (avatar.FilePath is not { } path || avatar.Hash is not { } hash) return Results.NotFound();

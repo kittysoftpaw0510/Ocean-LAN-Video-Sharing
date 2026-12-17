@@ -117,7 +117,7 @@ public sealed class PeerService : IDisposable
         public List<string> Addresses { get; set; } = new();
         public CatalogDto? Catalog { get; set; }
         public string? ETag { get; set; }
-        /// <summary>How this file was written (<see cref="SnapshotFormat"/>); 0: by an Ocean before 1.8.6.</summary>
+        /// <summary>How this file was written (<see cref="SnapshotFormat"/>); 0: by an Ocean from before this field.</summary>
         public int Format { get; set; }
     }
 
@@ -960,8 +960,8 @@ public sealed class PeerService : IDisposable
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(20));
-            // Asked as /p/catalog/avatar: every bridge passes that (it starts like the catalog), also one of an
-            // Ocean before 1.8.5, which refuses /p/avatar. An owner before 1.8.6 knows only /p/avatar.
+            // Asked as /p/catalog/avatar: every bridge passes that (it starts like the catalog), also an older one
+            // that refuses /p/avatar. An older owner that knows only /p/avatar answers 404: then it is asked that.
             var req = _client.Build(peer, HttpMethod.Get, "/p/catalog/avatar", GrantsFor(peerId));
             var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             if (resp.StatusCode == HttpStatusCode.NotFound)

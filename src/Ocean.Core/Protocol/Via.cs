@@ -40,7 +40,7 @@ public static class Via
     /// answers, the picture, the sound, the board and pointing: between PCs on two networks all of it goes this way,
     /// as no packet gets across), and the user's picture (its fingerprint comes with the catalog). A bridge on an older
     /// Ocean refuses what isn't on its own list ("unsupported"): the picture is therefore asked for as
-    /// /p/catalog/avatar, which any bridge passes (/p/avatar only one of 1.8.5 on).
+    /// /p/catalog/avatar, which any bridge passes (/p/avatar only a newer one).
     /// </summary>
     public static bool IsRelayable(string path)
         => path.StartsWith("/p/catalog", StringComparison.Ordinal) || path.StartsWith("/p/stream/", StringComparison.Ordinal)
