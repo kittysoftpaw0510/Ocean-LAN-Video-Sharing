@@ -23,6 +23,8 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="..\..\assets\ocean.ico" Link="Assets\ocean.ico" />
+    <!-- the chat's animated stickers (made by scripts\make-stickers.ps1) -->
+    <Resource Include="..\..\assets\stickers\*.gif;..\..\assets\stickers\stickers.json" Link="Assets\Stickers\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />

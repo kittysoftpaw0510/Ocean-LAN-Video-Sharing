@@ -255,6 +255,12 @@ $env:OCEAN_LOCAL_PORT = 38480; $env:OCEAN_PEER_PORT = 38481
 another network: handy for testing the "via" bridge on one PC. `OCEAN_TEST_HOST` gives a test node its own computer
 name instead of this PC's (the README screenshots use it, so no real name shows).
 
+### Stickers
+
+The chat's animated stickers are Google's [Noto Emoji Animation](https://googlefonts.github.io/noto-emoji-animation/),
+licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `scripts\make-stickers.ps1` makes them smaller
+(80 px GIFs) into `assets\stickers`, which is committed and built into the app; run it again only when its list changes.
+
 ### ffmpeg
 
 The installer ships `ffmpeg.exe` (a gyan.dev release build, GPL; its licence is in `LICENSE-ffmpeg.txt` next to it)

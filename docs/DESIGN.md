@@ -731,7 +731,7 @@ itself when that PC is back.
   writer's: a message delivered twice is kept once. The writer's clock is trusted only up to "now".
 - Delivery (`Chat.DeliverAsync`): one pass per PC at a time, oldest first, stopping at the first that can't go; every
   waiting message carries why (`offline`, `unreachable`, `old` = a 404 from an Ocean without chat). A file or a screen
-  goes to `/p/chat/card`, where an Ocean without them answers 404: that one waits (`old`) and is passed over, so the
+  (or a sticker) goes to `/p/chat/card`, where an Ocean without them answers 404: that one waits (`old`) and is passed over, so the
   words behind it still go. Tried again when the PC appears, comes back online or changes version (2 s later, its
   addresses settle), and every minute.
 - States of mine: `waiting` → `delivered` → `seen`. "Seen" comes from the reader's PC when its user opens the
@@ -757,8 +757,17 @@ itself when that PC is back.
   invitation ("look at my screen": they are asked to watch) into what I share already, or into a new sharing picked
   then. The card is the way back in: Watch answers the invitation if it still waits, else joins the session (an
   invited PC may join until it declines); mine shows Live and Stop sharing while that sharing runs, then Ended.
+- Or a sticker: one of the app's animated stickers, alone (no words with it), sent at once from the picker by the box.
+  Only its id travels (`noto/1f602`): both PCs have the pictures, Google's Noto Emoji Animation (CC BY 4.0, credited
+  in the picker and `assets\stickers\LICENSE.txt`), made by `scripts\make-stickers.ps1` into 60 GIFs of 80 px, 10
+  pictures a second, 64 colours, their soft edges blended onto the conversation's colour (about 5 MB, built into
+  Ocean.dll). `Services.Stickers` puts each GIF's pieces together once into whole frozen pictures that every sticker
+  of the kind shares; `Controls.StickerView` plays them, only while on screen, and in the picker only under the mouse.
+  A sticker a PC doesn't have shows as its emoji. The picker's other tab puts emoji into the box (Windows + . does
+  too); a message of up to three emoji and nothing else shows big. The last ones used come first
+  (`%LocalAppData%\Ocean\chat.json`).
 - Local API: `GET /api/chat` (conversations), `GET /api/chat/{peer}?before=&limit=`, `POST /api/chat/{peer}`
-  `{text, video?, filePath?, screen?}`, `POST /api/chat/{peer}/file/{id}/download`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`
+  `{text, video?, filePath?, screen?, sticker?}`, `POST /api/chat/{peer}/file/{id}/download`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`
   (empties it, it stays listed), `DELETE /api/chat/{peer}` (gone from the list). Both act on this PC's copy only;
   mine still waiting for that PC are dropped, never sent. Events: `chat` (a message, either way), `chatState`,
   `chatRead`, `chatCleared`, `chatTyping`; each carries the unread total.

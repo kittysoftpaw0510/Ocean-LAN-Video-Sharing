@@ -94,6 +94,41 @@ public partial class ChatThreadView : UserControl
         menu.IsOpen = true;
     }
 
+    // ------------------------------------------------------------------ stickers and emoji
+
+    /// <summary>When the picker last closed: a click on its button that closed it doesn't open it again.</summary>
+    private DateTime _pickerClosed;
+
+    private void Picker_Click(object sender, RoutedEventArgs e)
+    {
+        if (DateTime.UtcNow - _pickerClosed < TimeSpan.FromMilliseconds(250)) return;
+        StickerGroups.ItemsSource = ChatThreadVm.StickerGroups();
+        EmojiGroups.ItemsSource = EmojiSet.WithRecent(ChatPrefs.RecentEmoji());
+        Picker.IsOpen = true;
+    }
+
+    private void Picker_Closed(object? sender, EventArgs e) => _pickerClosed = DateTime.UtcNow;
+
+    /// <summary>A sticker goes at once; the picker closes.</summary>
+    private void StickerPick_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string id } || _thread is null) return;
+        Picker.IsOpen = false;
+        _thread.SendStickerCommand.Execute(id);
+        OnFocusRequested();
+    }
+
+    /// <summary>An emoji goes into the box where the cursor is; the picker stays for more.</summary>
+    private void EmojiPick_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Content: string emoji }) return;
+        Input.Focus();
+        Input.SelectedText = emoji;
+        Input.CaretIndex = Input.SelectionStart + Input.SelectionLength;
+        Input.SelectionLength = 0;
+        ChatPrefs.UsedEmoji(emoji);
+    }
+
     /// <summary>One file dropped on the conversation goes into the box (a folder, or several files at once, don't).</summary>
     private static string? DroppedFile(DragEventArgs e) =>
         e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } paths && System.IO.File.Exists(paths[0]) ? paths[0] : null;

@@ -24,6 +24,8 @@ public sealed class ChatMessageDto
     public string? FilePath { get; set; }
     /// <summary>The writer's screen, shared with the other PC (a card: Watch).</summary>
     public ChatScreenDto? Screen { get; set; }
+    /// <summary>One of the app's animated stickers, by id (<see cref="ChatLimits.IsStickerId"/>): both PCs have its pictures.</summary>
+    public string? Sticker { get; set; }
     /// <summary>Mine only: <see cref="ChatStates"/>.</summary>
     public string State { get; set; } = "";
     /// <summary>Mine, waiting: why it hasn't gone yet ("offline", "unreachable", "old").</summary>
@@ -82,6 +84,7 @@ public sealed class ChatWireDto
     public ChatVideoDto? Video { get; set; }
     public ChatFileDto? File { get; set; }
     public ChatScreenDto? Screen { get; set; }
+    public string? Sticker { get; set; }
 }
 
 /// <summary>"I have seen your messages up to this one" (a read receipt).</summary>
@@ -99,6 +102,7 @@ public sealed class ChatSendDto
     public string? FilePath { get; set; }
     /// <summary>My screen sharing they are invited to.</summary>
     public ChatScreenDto? Screen { get; set; }
+    public string? Sticker { get; set; }
 }
 
 /// <summary>One conversation in the list.</summary>
@@ -136,6 +140,10 @@ public static class ChatLimits
     public const int BurstSeconds = 10;
     /// <summary>"Typing…" shows this long after the last sign of it.</summary>
     public const int TypingSeconds = 6;
+
+    /// <summary>A sticker's id: its pack and its name there ("noto/1f602", "noto/2764_fe0f").</summary>
+    public static bool IsStickerId(string? id) =>
+        id is { Length: > 3 and <= 64 } && System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z0-9]{1,16}/[0-9a-f_]{1,40}$");
 }
 
 public static class ChatFiles

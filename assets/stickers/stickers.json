@@ -1,0 +1,261 @@
+﻿{
+    "pack":  "noto",
+    "size":  80,
+    "groups":  [
+                   {
+                       "name":  "Faces",
+                       "items":  [
+                                     {
+                                         "id":  "1f600",
+                                         "name":  "Grin"
+                                     },
+                                     {
+                                         "id":  "1f602",
+                                         "name":  "Tears of joy"
+                                     },
+                                     {
+                                         "id":  "1f923",
+                                         "name":  "Rolling on the floor"
+                                     },
+                                     {
+                                         "id":  "1f60a",
+                                         "name":  "Blush"
+                                     },
+                                     {
+                                         "id":  "1f607",
+                                         "name":  "Halo"
+                                     },
+                                     {
+                                         "id":  "1f609",
+                                         "name":  "Wink"
+                                     },
+                                     {
+                                         "id":  "1f60d",
+                                         "name":  "Heart eyes"
+                                     },
+                                     {
+                                         "id":  "1f970",
+                                         "name":  "In love"
+                                     },
+                                     {
+                                         "id":  "1f618",
+                                         "name":  "Kiss"
+                                     },
+                                     {
+                                         "id":  "1f61c",
+                                         "name":  "Tongue out"
+                                     },
+                                     {
+                                         "id":  "1f92a",
+                                         "name":  "Zany"
+                                     },
+                                     {
+                                         "id":  "1f60e",
+                                         "name":  "Cool"
+                                     },
+                                     {
+                                         "id":  "1f929",
+                                         "name":  "Star-struck"
+                                     },
+                                     {
+                                         "id":  "1f973",
+                                         "name":  "Party"
+                                     },
+                                     {
+                                         "id":  "1f914",
+                                         "name":  "Thinking"
+                                     },
+                                     {
+                                         "id":  "1f644",
+                                         "name":  "Eye roll"
+                                     },
+                                     {
+                                         "id":  "1f634",
+                                         "name":  "Asleep"
+                                     },
+                                     {
+                                         "id":  "1f97a",
+                                         "name":  "Pleading"
+                                     },
+                                     {
+                                         "id":  "1f622",
+                                         "name":  "Sad"
+                                     },
+                                     {
+                                         "id":  "1f62d",
+                                         "name":  "Sobbing"
+                                     },
+                                     {
+                                         "id":  "1f621",
+                                         "name":  "Furious"
+                                     },
+                                     {
+                                         "id":  "1f631",
+                                         "name":  "Scream"
+                                     },
+                                     {
+                                         "id":  "1f633",
+                                         "name":  "Flushed"
+                                     },
+                                     {
+                                         "id":  "1f92f",
+                                         "name":  "Mind blown"
+                                     },
+                                     {
+                                         "id":  "1f922",
+                                         "name":  "Sick"
+                                     },
+                                     {
+                                         "id":  "1f917",
+                                         "name":  "Hug"
+                                     },
+                                     {
+                                         "id":  "1f62e",
+                                         "name":  "Wow"
+                                     },
+                                     {
+                                         "id":  "1f480",
+                                         "name":  "Skull"
+                                     },
+                                     {
+                                         "id":  "1f4a9",
+                                         "name":  "Poop"
+                                     },
+                                     {
+                                         "id":  "1f47b",
+                                         "name":  "Ghost"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "Hands",
+                       "items":  [
+                                     {
+                                         "id":  "1f44d",
+                                         "name":  "Thumbs up"
+                                     },
+                                     {
+                                         "id":  "1f44e",
+                                         "name":  "Thumbs down"
+                                     },
+                                     {
+                                         "id":  "1f44f",
+                                         "name":  "Clap"
+                                     },
+                                     {
+                                         "id":  "1f64c",
+                                         "name":  "Hooray"
+                                     },
+                                     {
+                                         "id":  "1f64f",
+                                         "name":  "Please"
+                                     },
+                                     {
+                                         "id":  "1f44b",
+                                         "name":  "Wave"
+                                     },
+                                     {
+                                         "id":  "1f4aa",
+                                         "name":  "Strong"
+                                     },
+                                     {
+                                         "id":  "1f91d",
+                                         "name":  "Deal"
+                                     },
+                                     {
+                                         "id":  "270c_fe0f",
+                                         "name":  "Peace"
+                                     },
+                                     {
+                                         "id":  "1f440",
+                                         "name":  "Eyes"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "Hearts and more",
+                       "items":  [
+                                     {
+                                         "id":  "2764_fe0f",
+                                         "name":  "Heart"
+                                     },
+                                     {
+                                         "id":  "1f496",
+                                         "name":  "Sparkling heart"
+                                     },
+                                     {
+                                         "id":  "1f494",
+                                         "name":  "Broken heart"
+                                     },
+                                     {
+                                         "id":  "2728",
+                                         "name":  "Sparkles"
+                                     },
+                                     {
+                                         "id":  "1f525",
+                                         "name":  "Fire"
+                                     },
+                                     {
+                                         "id":  "1f4af",
+                                         "name":  "100"
+                                     },
+                                     {
+                                         "id":  "2705",
+                                         "name":  "Done"
+                                     },
+                                     {
+                                         "id":  "1f4a5",
+                                         "name":  "Boom"
+                                     },
+                                     {
+                                         "id":  "1f389",
+                                         "name":  "Party popper"
+                                     },
+                                     {
+                                         "id":  "1f38a",
+                                         "name":  "Confetti"
+                                     },
+                                     {
+                                         "id":  "1f381",
+                                         "name":  "Gift"
+                                     },
+                                     {
+                                         "id":  "1f382",
+                                         "name":  "Cake"
+                                     },
+                                     {
+                                         "id":  "1f3c6",
+                                         "name":  "Trophy"
+                                     },
+                                     {
+                                         "id":  "1f680",
+                                         "name":  "Rocket"
+                                     },
+                                     {
+                                         "id":  "1f308",
+                                         "name":  "Rainbow"
+                                     },
+                                     {
+                                         "id":  "26a1",
+                                         "name":  "Lightning"
+                                     },
+                                     {
+                                         "id":  "1f37b",
+                                         "name":  "Cheers"
+                                     },
+                                     {
+                                         "id":  "2615",
+                                         "name":  "Coffee"
+                                     },
+                                     {
+                                         "id":  "1f37f",
+                                         "name":  "Popcorn"
+                                     },
+                                     {
+                                         "id":  "1f984",
+                                         "name":  "Unicorn"
+                                     }
+                                 ]
+                   }
+               ]
+}

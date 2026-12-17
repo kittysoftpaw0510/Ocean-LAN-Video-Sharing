@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Ocean.App.ViewModels"
              xmlns:c="clr-namespace:Ocean.App.Controls"
+             xmlns:s="clr-namespace:Ocean.App.Services"
              x:Name="Root" Background="{StaticResource Bg1}" AllowDrop="True" PreviewDragOver="Root_DragOver" PreviewDrop="Root_Drop">
     <!-- One conversation (DataContext: ChatThreadVm): docked to the right of a page, or on the Messages page. -->
     <UserControl.Resources>
@@ -59,6 +60,11 @@
                         </ContextMenu>
                     </Border.ContextMenu>
                     <StackPanel>
+                        <!-- a sticker: big and moving, without a bubble (one this app doesn't have: its emoji) -->
+                        <c:StickerView Sticker="{Binding Sticker}" Width="96" Height="96" HorizontalAlignment="Left" ToolTip="{Binding StickerTip}"
+                                       Visibility="{Binding StickerKnown, Converter={StaticResource BoolToVis}}"/>
+                        <TextBlock Text="{Binding StickerEmoji}" FontFamily="Segoe UI Emoji" FontSize="48" ToolTip="{Binding StickerTip}"
+                                   Visibility="{Binding StickerUnknown, Converter={StaticResource BoolToVis}}"/>
                         <!-- a video card: plays from the PC that shares it (at the moment, for a moment link) -->
                         <Button Command="{Binding PlayCommand}" Cursor="Hand" Margin="0,2,0,6" ToolTip="{Binding VideoTip}" HorizontalAlignment="Left"
                                 Visibility="{Binding HasVideo, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding VideoTip}">
@@ -145,7 +151,7 @@
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
-                        <TextBox Style="{StaticResource ChatText}" Text="{Binding Text, Mode=OneWay}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}"/>
+                        <TextBox x:Name="Body" Style="{StaticResource ChatText}" Text="{Binding Text, Mode=OneWay}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}"/>
                         <TextBlock x:Name="Time" Text="{Binding TimeText}" FontSize="10.5" Foreground="{StaticResource TextDim}" HorizontalAlignment="Right" Margin="12,2,0,0"/>
                     </StackPanel>
                 </Border>
@@ -198,6 +204,17 @@
                     <Setter TargetName="StateGlyph" Property="Text" Value="&#xE7B3;"/>
                     <Setter TargetName="StateGlyph" Property="Foreground" Value="{StaticResource Accent}"/>
                     <Setter TargetName="StateText" Property="Foreground" Value="{StaticResource Accent}"/>
+                </DataTrigger>
+                <!-- a sticker stands on its own, no bubble around it (last: over the colours of mine) -->
+                <DataTrigger Binding="{Binding HasSticker}" Value="True">
+                    <Setter TargetName="Bubble" Property="Background" Value="Transparent"/>
+                    <Setter TargetName="Bubble" Property="BorderBrush" Value="Transparent"/>
+                    <Setter TargetName="Bubble" Property="Padding" Value="0"/>
+                    <Setter TargetName="Time" Property="Foreground" Value="{StaticResource TextDim}"/>
+                </DataTrigger>
+                <!-- an emoji or three alone: big -->
+                <DataTrigger Binding="{Binding OnlyEmoji}" Value="True">
+                    <Setter TargetName="Body" Property="FontSize" Value="32"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -307,6 +324,67 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <!-- send a file of this PC; share my screen with them -->
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,6,1">
+                        <!-- stickers (they go at once) and emoji (into the box) -->
+                        <Button x:Name="PickerButton" Style="{StaticResource BtnIcon}" FontSize="15" Content="&#xE76E;" Click="Picker_Click"
+                                ToolTip="Stickers and emoji" AutomationProperties.Name="Stickers and emoji"/>
+                        <Popup x:Name="Picker" PlacementTarget="{Binding ElementName=PickerButton}" Placement="Top" StaysOpen="False" AllowsTransparency="True"
+                               PopupAnimation="Fade" Closed="Picker_Closed">
+                            <Border Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Width="352" Margin="0,0,0,6">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,10,10,4">
+                                        <RadioButton x:Name="StickersTab" Style="{StaticResource Chip}" Content="Stickers" IsChecked="True" Margin="0,0,6,0" Padding="12,3"/>
+                                        <RadioButton x:Name="EmojiTab" Style="{StaticResource Chip}" Content="Emoji" Padding="12,3"/>
+                                    </StackPanel>
+                                    <TextBlock DockPanel.Dock="Bottom" Text="{x:Static s:Stickers.Credit}" Style="{StaticResource Dim}" FontSize="10" Margin="12,2,12,8"
+                                               TextTrimming="CharacterEllipsis" Visibility="{Binding IsChecked, ElementName=StickersTab, Converter={StaticResource BoolToVis}}"/>
+                                    <Grid Height="300">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsChecked, ElementName=StickersTab, Converter={StaticResource BoolToVis}}">
+                                            <ItemsControl x:Name="StickerGroups" Margin="8,0,4,4" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Dim}" FontSize="11" FontWeight="SemiBold" Margin="4,8,0,4"/>
+                                                            <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <!-- still until the mouse is on it: sixty moving at once would be a lot -->
+                                                                        <Button Style="{StaticResource BtnGhost}" Width="66" Height="66" Padding="4" Tag="{Binding Id}" ToolTip="{Binding Name}"
+                                                                                AutomationProperties.Name="{Binding Name}" Click="StickerPick_Click">
+                                                                            <c:StickerView Sticker="{Binding Id}" Animate="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                                                        </Button>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsChecked, ElementName=EmojiTab, Converter={StaticResource BoolToVis}}">
+                                            <ItemsControl x:Name="EmojiGroups" Margin="8,0,4,8" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Dim}" FontSize="11" FontWeight="SemiBold" Margin="4,8,0,4"/>
+                                                            <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Button Style="{StaticResource BtnGhost}" Width="36" Height="36" Padding="0" Focusable="False" Content="{Binding}"
+                                                                                FontFamily="Segoe UI Emoji" FontSize="19" Foreground="{StaticResource Text}" Click="EmojiPick_Click"/>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </DockPanel>
+                            </Border>
+                        </Popup>
                         <Button Style="{StaticResource BtnIcon}" FontSize="15" Content="&#xE723;" Command="{Binding PickFileCommand}"
                                 ToolTip="Send a file (or drop one here): they download it from this PC" AutomationProperties.Name="Send a file"/>
                         <Button Style="{StaticResource BtnIcon}" FontSize="15" Content="&#xE7F4;" Command="{Binding ShareScreenCommand}"

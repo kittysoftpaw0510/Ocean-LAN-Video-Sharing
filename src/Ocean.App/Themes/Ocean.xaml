@@ -60,7 +60,7 @@
     <c:WidthMinusConverter x:Key="WidthMinus"/>
 
     <!-- ============================ typography ============================ -->
-    <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI, sans-serif</FontFamily>
+    <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI, Segoe UI Emoji, Segoe UI Symbol, sans-serif</FontFamily>
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
     <!-- FontFamily and Foreground are inherited (window / button / menu), never forced here: an application-wide

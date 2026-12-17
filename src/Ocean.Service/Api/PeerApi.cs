@@ -169,7 +169,7 @@ public static class PeerApi
                 : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 429);
         }
         g.MapPost("/chat", ReceiveChat);
-        // a message with a file or a screen: here only, so an Ocean without them answers 404 and the sender keeps it
+        // a message with a file, a screen or a sticker: here only, so an Ocean without them answers 404 and the sender keeps it
         g.MapPost("/chat/card", ReceiveChat);
         // a file I offered the calling PC in a message (only that PC, only while the message is kept here)
         g.MapMethods("/chat/file/{messageId}", new[] { "GET", "HEAD" }, (HttpContext ctx, string messageId, Social.Chat chat, UploadScheduler uploads, UploadBoard board) =>

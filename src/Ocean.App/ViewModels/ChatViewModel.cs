@@ -239,6 +239,7 @@ public sealed partial class ChatViewModel : ObservableObject
         var card = m.Video is { } v ? (v.AtSeconds is { } at ? $"▶ {Format.Duration(TimeSpan.FromSeconds(at))} in {v.Name}" : $"▶ {v.Name}")
             : m.File is { } f ? $"File: {f.Name}"
             : m.Screen is { } s ? (m.Mine ? "Shared my screen" : "Shares their screen") + (s.Title.Length > 0 ? $": {s.Title}" : "")
+            : m.Sticker is { } st ? "Sticker " + Stickers.EmojiOf(st)
             : null;
         if (card is not null) text = text.Length > 0 ? $"{card}  ·  {text}" : card;
         return text.Length > 160 ? text[..160].TrimEnd() + "…" : text;
@@ -780,6 +781,27 @@ public sealed partial class ChatThreadVm : ObservableObject
         }
     }
 
+    /// <summary>A sticker goes at once, on its own (what is being written stays in the box).</summary>
+    [RelayCommand]
+    private async Task SendSticker(string? id)
+    {
+        if (Stickers.Find(id) is not { } sticker) return;
+        ChatPrefs.UsedSticker(sticker.Id);
+        try
+        {
+            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Sticker = sticker.Id });
+            if (m is not null) Upsert(m);
+        }
+        catch (Exception ex) { _main.Error("Couldn't send the sticker", ex); }
+    }
+
+    /// <summary>The picker's stickers: the ones used lately first, then the pack's groups.</summary>
+    public static IReadOnlyList<Stickers.Group> StickerGroups()
+    {
+        var recent = ChatPrefs.RecentStickers().Select(Stickers.Find).OfType<Stickers.Sticker>().ToList();
+        return recent.Count == 0 ? Stickers.Groups : new[] { new Stickers.Group("Used lately", recent) }.Concat(Stickers.Groups).ToList();
+    }
+
     /// <summary>A file of this PC into the box (picked, or dropped on the conversation): it goes with the next message.</summary>
     public void AttachFile(string path)
     {
@@ -842,6 +864,8 @@ public sealed partial class ChatMessageVm : ObservableObject
     /// <summary>Mine, with a file: where it is on this PC.</summary>
     public string? FilePath { get; }
     public ChatScreenDto? Screen { get; }
+    /// <summary>A sticker's id: shown big, moving, without a bubble (its emoji when this app doesn't have it).</summary>
+    public string? Sticker { get; }
 
     [ObservableProperty] private string _state;
     [ObservableProperty] private string? _reason;
@@ -855,7 +879,7 @@ public sealed partial class ChatMessageVm : ObservableObject
     {
         _main = main; _chat = chat;
         Id = dto.Id; PeerId = dto.PeerId; Mine = dto.Mine; Text = dto.Text; SentAt = dto.SentAt; Video = dto.Video;
-        File = dto.File; FilePath = dto.FilePath; Screen = dto.Screen;
+        File = dto.File; FilePath = dto.FilePath; Screen = dto.Screen; Sticker = dto.Sticker;
         _state = dto.State; _reason = dto.Reason; _read = dto.Read;
         if (Video is not null) _ = LoadThumbAsync();
         if (File is not null && !Mine) RefreshFile();
@@ -864,6 +888,14 @@ public sealed partial class ChatMessageVm : ObservableObject
     public void Apply(ChatMessageDto dto) { State = dto.State; Reason = dto.Reason; Read = dto.Read; }
 
     public bool HasText => Text.Length > 0;
+    /// <summary>Only an emoji or three, nothing with them: shown big.</summary>
+    public bool OnlyEmoji => Video is null && File is null && Screen is null && EmojiSet.IsOnlyEmoji(Text);
+    public bool HasSticker => Sticker is not null;
+    /// <summary>This app has the sticker's pictures (an unknown one shows its emoji).</summary>
+    public bool StickerKnown => Stickers.Find(Sticker) is not null;
+    public bool StickerUnknown => HasSticker && !StickerKnown;
+    public string StickerEmoji => Sticker is null ? "" : Stickers.EmojiOf(Sticker);
+    public string StickerTip => Stickers.Find(Sticker)?.Name ?? "Sticker";
     public string TimeText => SentAt.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
     public string FullTime => SentAt.ToLocalTime().ToString("f", CultureInfo.CurrentCulture);
     public bool IsWaiting => Mine && State == ChatStates.Waiting;
@@ -1126,7 +1158,15 @@ public sealed partial class ChatNoticeVm : ObservableObject
 /// <summary>This Windows user's chat choices: which conversations are muted (%LocalAppData%\Ocean\chat.json).</summary>
 public static class ChatPrefs
 {
-    private sealed class Data { public List<string> Muted { get; set; } = new(); }
+    private sealed class Data
+    {
+        public List<string> Muted { get; set; } = new();
+        /// <summary>The emoji picked last, newest first.</summary>
+        public List<string> RecentEmoji { get; set; } = new();
+        /// <summary>The stickers sent last (their ids), newest first.</summary>
+        public List<string> RecentStickers { get; set; } = new();
+    }
+    private const int RecentEmojiCount = 16;
 
     private static readonly string FilePath =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ocean", "chat.json");
@@ -1146,7 +1186,28 @@ public static class ChatPrefs
         var d = Load();
         d.Muted.Remove(peerId);
         if (muted) d.Muted.Add(peerId);
+        Save(d);
+    }
+
+    public static IReadOnlyList<string> RecentEmoji() => Load().RecentEmoji.ToList();
+    public static IReadOnlyList<string> RecentStickers() => Load().RecentStickers.ToList();
+
+    /// <summary>An emoji was picked: first among the ones used lately.</summary>
+    public static void UsedEmoji(string emoji) { var d = Load(); Recent(d.RecentEmoji, emoji); Save(d); }
+
+    /// <summary>A sticker was sent: first among the ones used lately.</summary>
+    public static void UsedSticker(string id) { var d = Load(); Recent(d.RecentStickers, id); Save(d); }
+
+    private static void Recent(List<string> list, string item)
+    {
+        list.Remove(item);
+        list.Insert(0, item);
+        if (list.Count > RecentEmojiCount) list.RemoveRange(RecentEmojiCount, list.Count - RecentEmojiCount);
+    }
+
+    private static void Save(Data d)
+    {
         try { Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!); File.WriteAllText(FilePath, Json.Serialize(d)); }
-        catch (Exception ex) { AppLog.Warn("Chat", "couldn't save the muted conversations", ex); }
+        catch (Exception ex) { AppLog.Warn("Chat", "couldn't save the chat choices", ex); }
     }
 }

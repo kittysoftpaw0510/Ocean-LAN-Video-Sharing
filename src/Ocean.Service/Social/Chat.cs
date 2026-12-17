@@ -32,6 +32,7 @@ public sealed class Chat : IDisposable
         /// <summary>Mine, with a file: where it is on this PC (the other PC fetches it from there; never sent).</summary>
         public string? FilePath { get; set; }
         public ChatScreenDto? Screen { get; set; }
+        public string? Sticker { get; set; }
         public string State { get; set; } = "";
         public string? Reason { get; set; }
         public bool Read { get; set; }
@@ -150,8 +151,10 @@ public sealed class Chat : IDisposable
         return new ChatScreenDto { SessionId = s.SessionId, Title = s.Title.Length > 200 ? s.Title[..200] : s.Title };
     }
 
-    /// <summary>A file or a screen: an Ocean without them can't take the message (it waits for its update, and holds up nothing else).</summary>
-    private static bool HasCard(Message m) => m.File is not null || m.Screen is not null;
+    /// <summary>A file, a screen or a sticker: an Ocean without them can't take the message (it waits for its update, and holds up nothing else).</summary>
+    private static bool HasCard(Message m) => m.File is not null || m.Screen is not null || m.Sticker is not null;
+
+    private static string? CleanSticker(string? id) => ChatLimits.IsStickerId(id) ? id : null;
 
     /// <summary>I write to <paramref name="peerId"/>: kept here, shown at once, delivered now or when that PC can take it.</summary>
     public ChatMessageDto? Send(string peerId, ChatSendDto send, out string? error)
@@ -160,6 +163,8 @@ public sealed class Chat : IDisposable
         var text = Clean(send.Text);
         var video = CleanVideo(send.Video);
         var screen = CleanScreen(send.Screen);
+        var sticker = CleanSticker(send.Sticker);
+        if (send.Sticker is not null && sticker is null) { error = "That isn't a sticker."; return null; }
         ChatFileDto? file = null;
         string? filePath = null;
         if (text is null) { error = $"A message can be at most {ChatLimits.MaxLength} characters."; return null; }
@@ -177,8 +182,9 @@ public sealed class Chat : IDisposable
                 error = "That file can't be read."; return null;
             }
         }
-        if ((video is not null ? 1 : 0) + (file is not null ? 1 : 0) + (screen is not null ? 1 : 0) > 1) { error = "A message carries one video, file or screen."; return null; }
-        if (text.Length == 0 && video is null && file is null && screen is null) { error = "The message is empty."; return null; }
+        if ((video is not null ? 1 : 0) + (file is not null ? 1 : 0) + (screen is not null ? 1 : 0) + (sticker is not null ? 1 : 0) > 1) { error = "A message carries one video, file, screen or sticker."; return null; }
+        if (sticker is not null && text.Length > 0) { error = "A sticker goes alone."; return null; }
+        if (text.Length == 0 && video is null && file is null && screen is null && sticker is null) { error = "The message is empty."; return null; }
         if (peerId == _me.NodeId) { error = "That's this PC."; return null; }
         lock (_lock)
             if (!_convs.ContainsKey(peerId) && !_registry.TryGet(peerId, out _)) { error = "That PC isn't known here."; return null; }
@@ -191,7 +197,7 @@ public sealed class Chat : IDisposable
             var m = new Message
             {
                 Id = Guid.NewGuid().ToString("N")[..16], Mine = true, Text = text, SentAt = now, At = now, Video = video,
-                File = file, FilePath = filePath, Screen = screen,
+                File = file, FilePath = filePath, Screen = screen, Sticker = sticker,
                 State = ChatStates.Waiting, Reason = _registry.TryGetOnline(peerId, out _) ? null : "offline",
             };
             Add(c, m);
@@ -275,8 +281,9 @@ public sealed class Chat : IDisposable
         var video = CleanVideo(wire.Video);
         var file = CleanFile(wire.File);
         var screen = CleanScreen(wire.Screen);
+        var sticker = CleanSticker(wire.Sticker);
         if (wire.Id.Length is 0 or > 64) { error = "bad id"; return false; }
-        if (text is null || (text.Length == 0 && video is null && file is null && screen is null)) { error = "empty or too long"; return false; }
+        if (text is null || (text.Length == 0 && video is null && file is null && screen is null && sticker is null)) { error = "empty or too long"; return false; }
         var now = DateTimeOffset.UtcNow;
         ChatMessageDto dto;
         string name;
@@ -289,7 +296,7 @@ public sealed class Chat : IDisposable
             if (times.Count >= ChatLimits.Burst) { error = "too many messages at once"; return false; }
             times.Enqueue(now);
             // their clock may be off: never in the future here
-            var m = new Message { Id = wire.Id, Text = text, SentAt = wire.SentAt > now ? now : wire.SentAt, At = now, Video = video, File = file, Screen = screen };
+            var m = new Message { Id = wire.Id, Text = text, SentAt = wire.SentAt > now ? now : wire.SentAt, At = now, Video = video, File = file, Screen = screen, Sticker = sticker };
             Add(c, m);
             dto = Dto(c, m); name = c.Name;
         }
@@ -403,9 +410,9 @@ public sealed class Chat : IDisposable
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            // a file or a screen goes where only an Ocean that shows them answers (an older one: 404, as without chat)
+            // a file, a screen or a sticker goes where only an Ocean that shows them answers (an older one: 404, as without chat)
             using var req = _client.Build(peer, HttpMethod.Post, HasCard(m) ? "/p/chat/card" : "/p/chat");
-            req.Content = JsonContent.Create(new ChatWireDto { Id = m.Id, Text = m.Text, SentAt = m.SentAt, Video = m.Video, File = m.File, Screen = m.Screen }, options: Json.Options);
+            req.Content = JsonContent.Create(new ChatWireDto { Id = m.Id, Text = m.Text, SentAt = m.SentAt, Video = m.Video, File = m.File, Screen = m.Screen, Sticker = m.Sticker }, options: Json.Options);
             using var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token);
             if (resp.IsSuccessStatusCode) return (true, "");
             // an Ocean without chat (or without cards) answers 404: kept until it is updated (VersionChanged tries again)
@@ -483,7 +490,7 @@ public sealed class Chat : IDisposable
     private static ChatMessageDto Dto(Conversation c, Message m) => new()
     {
         Id = m.Id, PeerId = c.PeerId, Mine = m.Mine, Text = m.Text, SentAt = m.SentAt, Video = m.Video,
-        File = m.File, FilePath = m.Mine ? m.FilePath : null, Screen = m.Screen,
+        File = m.File, FilePath = m.Mine ? m.FilePath : null, Screen = m.Screen, Sticker = m.Sticker,
         State = m.Mine ? m.State : "", Reason = m.Mine ? m.Reason : null, Read = !m.Mine && m.Read,
     };
 

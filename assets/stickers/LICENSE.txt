@@ -1,0 +1,8 @@
+The animated stickers in this folder are Google's Noto Emoji Animation
+(https://googlefonts.github.io/noto-emoji-animation/), licensed under the
+Creative Commons Attribution 4.0 International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Changes made for Ocean (scripts\make-stickers.ps1): made smaller (80 x 80 px,
+10 pictures a second, 64 colours), their edges blended onto the colour of Ocean's
+conversations, and saved as GIF.
