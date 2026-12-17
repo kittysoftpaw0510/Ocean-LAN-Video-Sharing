@@ -771,7 +771,7 @@ itself when that PC is back.
   (empties it, it stays listed), `DELETE /api/chat/{peer}` (gone from the list). Both act on this PC's copy only;
   mine still waiting for that PC are dropped, never sent. Events: `chat` (a message, either way), `chatState`,
   `chatRead`, `chatCleared`, `chatTyping`; each carries the unread total.
-- App: Library › Messages (every conversation, newest first; New writes to any node) and the conversation docked to
+- App: Library › Messages (every conversation, newest first; New finds anyone on the network by typing: a short list, online first, Up/Down and Enter) and the conversation docked to
   the right of any page, beside the player too (Message on a node's page or its menu). Unread messages: a blue badge
   on Messages, on the node in the list and on the tray icon. A message while the window is away: Ocean's own notice
   bottom right, with a reply box, Open and Mute (muted conversations, `%LocalAppData%\Ocean\chat.json`, only count);
