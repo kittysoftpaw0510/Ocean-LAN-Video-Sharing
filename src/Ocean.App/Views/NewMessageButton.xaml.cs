@@ -36,7 +36,9 @@ public partial class NewMessageButton : UserControl
 
     private void ApplyLook()
     {
-        NewButton.Style = IconOnly ? (Style)FindResource("BtnIcon") : null; // (null: the theme's own button)
+        // (wide: the theme's button. Not Style = null: that turns the theme's look off too, leaving Windows' grey one)
+        if (IconOnly) NewButton.Style = (Style)FindResource("BtnIcon");
+        else NewButton.ClearValue(StyleProperty);
         Words.Visibility = IconOnly ? Visibility.Collapsed : Visibility.Visible;
         if (IconOnly) { NewButton.FontSize = 14; NewButton.Width = 32; NewButton.Height = 32; }
     }
