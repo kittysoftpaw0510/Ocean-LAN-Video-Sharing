@@ -202,8 +202,9 @@
         </Border>
 
         <!-- the messages -->
-        <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="14,4,14,12" ScrollChanged="Scroller_ScrollChanged">
-            <StackPanel>
+        <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ScrollChanged="Scroller_ScrollChanged">
+            <!-- the gap to the edges is here: the theme's ScrollViewer leaves out its Padding -->
+            <StackPanel Margin="14,4,14,12">
                 <Button Style="{StaticResource BtnGhost}" HorizontalAlignment="Center" Margin="0,8,0,0" Content="Earlier messages" Command="{Binding LoadOlderCommand}"
                         Visibility="{Binding HasMore, Converter={StaticResource BoolToVis}}"/>
                 <ItemsControl x:Name="List" ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource MessageTemplate}" Focusable="False"/>
