@@ -831,7 +831,7 @@ public sealed class CatalogService : IDisposable
                         AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.Temporary,
                         MaxRecursionDepth = 48,
                     };
-                    files = Directory.EnumerateFiles(root, "*", opts)
+                    files = EnumerateFilesNoLoops(root, opts)
                         .Where(f => { Note(f); return Wanted(f); })
                         .Select(f => (f, Path.GetRelativePath(root, f)));
                 }
@@ -926,6 +926,63 @@ public sealed class CatalogService : IDisposable
         if (added + updated + removed > 0 || firstScan) Bump("scan");
         else _events.Publish("shareScan", new { shareId = def.Id, scanning = false });
     }
+
+    /// <summary>
+    /// A shared folder's files, its sub-folders included. Windows' listing follows junctions and folder links, so a
+    /// link back up the tree ("Videos\Old" pointing at "Videos") would list the same files again at every level (two
+    /// such links: twice as many per level), and the scan would grow until the PC runs out of memory. A link is
+    /// followed only to a folder not listed already: not the shared folder, one above it or inside it, nor a folder
+    /// reached through an earlier link (or one above or inside that). Other reparse points (OneDrive's folders,
+    /// deduplicated files) are not links and are read as always.
+    /// </summary>
+    private static IEnumerable<string> EnumerateFilesNoLoops(string root, EnumerationOptions opts)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var listed = new List<string> { full };
+        if (Real(full) is { } real) listed.Add(real); // the shared folder may itself be a link
+        return new System.IO.Enumeration.FileSystemEnumerable<string>(root, (ref System.IO.Enumeration.FileSystemEntry e) => e.ToFullPath(), opts)
+        {
+            ShouldIncludePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => !e.IsDirectory,
+            ShouldRecursePredicate = (ref System.IO.Enumeration.FileSystemEntry e) =>
+            {
+                if ((e.Attributes & FileAttributes.ReparsePoint) == 0) return true;
+                var path = e.ToFullPath();
+                string? target;
+                try
+                {
+                    if (new DirectoryInfo(path).LinkTarget is null) return true; // not a link
+                    target = Real(path);
+                }
+                catch { return false; } // a link that can't be resolved leads nowhere readable
+                if (target is null || listed.Any(l => Overlaps(l, target))) return false;
+                listed.Add(target);
+                return true;
+            },
+        };
+    }
+
+    /// <summary>The folder a path really is (its links resolved to the end), or the path itself when it is no link; null when gone.</summary>
+    private static string? Real(string path)
+    {
+        try
+        {
+            var info = new DirectoryInfo(path);
+            if (info.LinkTarget is null) return Path.TrimEndingDirectorySeparator(info.FullName);
+            var final = info.ResolveLinkTarget(returnFinalTarget: true);
+            return final is { Exists: true } ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(final.FullName)) : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>The same folder, or one inside the other.</summary>
+    private static bool Overlaps(string a, string b)
+    {
+        // compared with a separator at the end, so "D:\Videos" is not inside "D:\Vid" and a drive ("D:\") still works
+        a = WithSeparator(a); b = WithSeparator(b);
+        return a.StartsWith(b, StringComparison.OrdinalIgnoreCase) || b.StartsWith(a, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string WithSeparator(string p) => Path.EndsInDirectorySeparator(p) ? p : p + Path.DirectorySeparatorChar;
 
     private static bool SameTranscripts(List<TranscriptRecord>? a, List<TranscriptRecord>? b)
     {
