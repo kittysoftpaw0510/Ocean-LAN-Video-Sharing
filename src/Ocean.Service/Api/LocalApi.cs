@@ -192,6 +192,7 @@ public static class LocalApi
         });
         g.MapPost("/chat/{peerId}/read", (string peerId, Social.Chat chat) => { chat.MarkRead(peerId); return Results.NoContent(); });
         g.MapPost("/chat/{peerId}/typing", (string peerId, Social.Chat chat) => { _ = chat.TypingAsync(peerId); return Results.NoContent(); });
+        g.MapPost("/chat/{peerId}/clear", (string peerId, Social.Chat chat) => chat.Clear(peerId) ? Results.NoContent() : Results.NotFound());
         g.MapDelete("/chat/{peerId}", (string peerId, Social.Chat chat) => chat.Delete(peerId) ? Results.NoContent() : Results.NotFound());
 
         // ---- votes and tags ----

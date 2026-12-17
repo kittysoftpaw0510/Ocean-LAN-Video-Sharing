@@ -40,6 +40,8 @@ public sealed class Chat : IDisposable
         public List<Message> Messages { get; set; } = new();
         /// <summary>The last message of theirs I told them I've seen (null: none yet).</summary>
         public string? SeenToldUpTo { get; set; }
+        /// <summary>Emptied on this PC then (Clear): still listed, with nothing in it.</summary>
+        public DateTimeOffset? ClearedAt { get; set; }
     }
 
     private readonly PeerRegistry _registry;
@@ -80,11 +82,11 @@ public sealed class Chat : IDisposable
     public List<ChatConversationDto> Conversations()
     {
         lock (_lock)
-            return _convs.Values.Where(c => c.Messages.Count > 0)
-                .OrderByDescending(c => c.Messages[^1].At)
+            return _convs.Values.Where(c => c.Messages.Count > 0 || c.ClearedAt is not null)
+                .OrderByDescending(c => c.Messages.Count > 0 ? c.Messages[^1].At : c.ClearedAt!.Value)
                 .Select(c => new ChatConversationDto
                 {
-                    PeerId = c.PeerId, Name = c.Name, Last = Dto(c, c.Messages[^1]),
+                    PeerId = c.PeerId, Name = c.Name, Last = c.Messages.Count > 0 ? Dto(c, c.Messages[^1]) : null,
                     Unread = c.Messages.Count(m => !m.Mine && !m.Read),
                     Waiting = c.Messages.Count(m => m.Mine && m.State == ChatStates.Waiting),
                 }).ToList();
@@ -171,6 +173,28 @@ public sealed class Chat : IDisposable
         }
         if (changed) _events.Publish("chatRead", new ChatEventDto { PeerId = peerId, Unread = UnreadTotal() });
         _ = TellSeenAsync(peerId);
+    }
+
+    /// <summary>
+    /// Empties a conversation on this PC; it stays in the list, and the other PC keeps its copy. Mine that still waited
+    /// for that PC are dropped with the rest: they are not sent.
+    /// </summary>
+    public bool Clear(string peerId)
+    {
+        int count, dropped;
+        lock (_lock)
+        {
+            if (!_convs.TryGetValue(peerId, out var c)) return false;
+            count = c.Messages.Count;
+            dropped = c.Messages.Count(m => m.Mine && m.State == ChatStates.Waiting);
+            c.Messages.Clear();
+            c.SeenToldUpTo = null;
+            c.ClearedAt = DateTimeOffset.UtcNow;
+            Dirty(peerId);
+        }
+        _log.LogInformation("chat: cleared a conversation ({Count} messages, {Dropped} not sent)", count, dropped);
+        _events.Publish("chatCleared", new ChatEventDto { PeerId = peerId, Unread = UnreadTotal() });
+        return true;
     }
 
     /// <summary>Forgets a conversation on this PC (the other PC keeps its copy).</summary>

@@ -45,15 +45,17 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>Downloading applies to another node's video, not to one of my own.</summary>
     public bool CanDownload => Peer is not null;
     partial void OnPeerChanged(PeerVm? value) => OnPropertyChanged(nameof(CanDownload));
-    /// <summary>
-    /// "Share this moment": the video, from where it is now, goes into a conversation's box (the one open beside the
-    /// player, else the one with the PC it plays from). Another node's video only.
-    /// </summary>
-    [RelayCommand]
-    private void ShareMoment()
+    public ChatViewModel Chat => _main.Chat;
+    /// <summary>One of my own videos, when that is what plays (else null).</summary>
+    private LocalItemVm? _local;
+    /// <summary>"Share this moment" (in a message): another node's video, or one of mine.</summary>
+    public bool CanShareMoment => (Item is not null && Peer is not null) || _local is not null;
+    /// <summary>The video playing, from where it is now, as a message carries it; and whose it is.</summary>
+    public (ChatVideoDto Video, string OwnerId)? MomentToShare()
     {
-        if (Item is null || Peer is null) return;
-        _main.Chat.Attach(Peer.Id, Peer.Id, Item, PositionSeconds);
+        if (Item is not null && Peer is not null) return (ChatViewModel.VideoOf(Peer.Id, Item.Dto, PositionSeconds), Peer.Id);
+        if (_local is not null && _main.Status?.NodeId is { } me) return (ChatViewModel.VideoOf(me, _local.Dto, PositionSeconds), me);
+        return null;
     }
     [ObservableProperty] private string? _url;
     [ObservableProperty] private string _title = "";
@@ -666,6 +668,7 @@ public partial class PlayerViewModel : ObservableObject
     {
         LeaveCastForNewVideo();
         Item = item; Peer = peer; Error = null;
+        _local = null; OnPropertyChanged(nameof(CanShareMoment));
         _multicast = exactUrl;
         if (exactUrl) { EndLight(); Url = url; } // a multicast: the host decides which copy is sent
         else { BeginLight(item, peer, url); Url = UsingLight ? _lightUrl : url; }
@@ -702,6 +705,7 @@ public partial class PlayerViewModel : ObservableObject
         LeaveCastForNewVideo(keepHost: host);
         EndLight();
         Item = null; Peer = null; Url = item.Dto.FullPath; Error = null;
+        _local = item; OnPropertyChanged(nameof(CanShareMoment));
         Notes = new NotesViewModel(_main, "me", item.Id, item.Name, "You", item.NoteCount) { CountChanged = item.SetNoteCount };
         _playing = null; _playingPeer = null; StartAt = Math.Max(0, startAt); // no resume point: it is not another node's video
         Services.AppLog.Info("Player", $"play my own {item.Name}");

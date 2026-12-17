@@ -105,9 +105,10 @@
                       ToolTip="What others noted about this video; vote on notes or leave your own">
                 <MenuItem.Icon><TextBlock Text="&#xE8BD;" Style="{StaticResource Icon}"/></MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="Send in a message" Command="{Binding PlacementTarget.Tag.SendInChatCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"
-                      ToolTip="Puts it in the conversation open beside the page (else the one with this PC), to send with a few words">
+            <!-- the people to send it to; picking one opens that conversation with the video in its box -->
+            <MenuItem Header="Send in a message" SubmenuOpened="SendInChat_SubmenuOpened">
                 <MenuItem.Icon><TextBlock Text="&#xE8F2;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                <MenuItem Header="…"/>
             </MenuItem>
             <MenuItem Header="{Binding LikeMenu}" Visibility="{Binding CanVote, Converter={StaticResource BoolToVis}}"
                       Command="{Binding PlacementTarget.Tag.VoteUpCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}">

@@ -5,8 +5,26 @@
              xmlns:c="clr-namespace:Ocean.App.Controls">
     <!-- Library › Messages (DataContext: ChatViewModel): every conversation, newest first, and the one chosen. -->
     <UserControl.Resources>
+        <!-- right-click on a conversation (PlacementTarget = the row, its Tag = ChatViewModel) -->
+        <ContextMenu x:Key="ConvMenu" x:Shared="False">
+            <MenuItem Header="{Binding MuteMenu}" Command="{Binding PlacementTarget.Tag.ToggleMuteConversationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}">
+                <MenuItem.Icon><TextBlock Text="&#xE7ED;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+            </MenuItem>
+            <Separator/>
+            <MenuItem Header="Clear messages…" Command="{Binding PlacementTarget.Tag.ClearConversationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"
+                      ToolTip="Empty it on this PC; the conversation stays (they keep their copy)">
+                <MenuItem.Icon><TextBlock Text="&#xE894;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Delete conversation…" Command="{Binding PlacementTarget.Tag.DeleteConversationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"
+                      ToolTip="Remove it from this PC and from the list (they keep their copy)">
+                <MenuItem.Icon><TextBlock Text="&#xE74D;" Style="{StaticResource Icon}" Foreground="{StaticResource Danger}"/></MenuItem.Icon>
+            </MenuItem>
+        </ContextMenu>
+
         <Style x:Key="ConvItem" TargetType="ListBoxItem">
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
+            <Setter Property="ContextMenu" Value="{StaticResource ConvMenu}"/>
             <Setter Property="Margin" Value="8,1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>

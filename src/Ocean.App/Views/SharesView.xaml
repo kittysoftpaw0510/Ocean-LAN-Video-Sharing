@@ -19,6 +19,11 @@
                         <MenuItem Header="{Binding NotesMenu}" Click="Notes_Click" ToolTip="What others noted about this video; reply or leave your own">
                             <MenuItem.Icon><TextBlock Text="&#xE8BD;" Style="{StaticResource Icon}"/></MenuItem.Icon>
                         </MenuItem>
+                        <!-- the people to send it to: it plays from this PC on theirs, under this video's own access rule -->
+                        <MenuItem Header="Send in a message" SubmenuOpened="SendInChat_SubmenuOpened">
+                            <MenuItem.Icon><TextBlock Text="&#xE8F2;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            <MenuItem Header="…"/>
+                        </MenuItem>
                         <MenuItem Header="Schedule multicast" Visibility="{Binding CanCast, Converter={StaticResource BoolToVis}}"
                                   ToolTip="Start the multicast later by itself; every PC is told when it starts">
                             <MenuItem.Icon><TextBlock Text="&#xE823;" Style="{StaticResource Icon}"/></MenuItem.Icon>

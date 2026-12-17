@@ -17,6 +17,14 @@ public partial class BrowseView : UserControl
 
     private BrowseViewModel? Vm => DataContext as BrowseViewModel;
 
+    /// <summary>"Send in a message": the people to send this node's video to (it plays from this node on theirs).</summary>
+    private void SendInChat_SubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource != sender || sender is not MenuItem { DataContext: ItemVm item } menu || Vm is not { } vm) return;
+        if (Window.GetWindow(this)?.DataContext is not MainViewModel main) return;
+        ChatMenus.Fill(menu, main.Chat, ChatViewModel.VideoOf(vm.Peer.Id, item.Dto, null));
+    }
+
     private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left || Vm is null) return;

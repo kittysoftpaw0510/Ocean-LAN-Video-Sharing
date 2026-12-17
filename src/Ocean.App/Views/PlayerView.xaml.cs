@@ -14,6 +14,13 @@ public partial class PlayerView : UserControl
     private readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(2.5) };
     private readonly DispatcherTimer _osd = new() { Interval = TimeSpan.FromSeconds(1.1) };
     private PlayerViewModel? _vm;
+
+    /// <summary>"Share this moment": whom to send the video to, from where it is now.</summary>
+    private void ShareMoment_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement button || _vm?.MomentToShare() is not { } moment) return;
+        ChatMenus.Show(button, _vm.Chat, moment.Video);
+    }
     private bool _dragging; // the seek bar's thumb is being dragged
     private bool _pressed;  // the mouse is down on the seek bar: leave the bar where the user put it
     private bool _opened;   // the current video opened (a resume point read before that would be 0)

@@ -149,6 +149,11 @@ public sealed partial class ChatViewModel : ObservableObject
                 if (_threads.TryGetValue(e.PeerId, out var rt)) rt.MarkAllRead();
                 ApplyToPeers();
                 break;
+            case "chatCleared":
+                Cleared(e.PeerId);
+                Unread = e.Unread;
+                ApplyToPeers();
+                break;
             case "chatTyping":
                 if (_threads.TryGetValue(e.PeerId, out var tt)) tt.ShowTyping();
                 if (_convs.TryGetValue(e.PeerId, out var tc)) tc.ShowTyping();
@@ -316,20 +321,49 @@ public sealed partial class ChatViewModel : ObservableObject
         if (t is not null) Open(t.PeerId);
     }
 
-    /// <summary>
-    /// A video (a moment of it, with <paramref name="at"/>) goes into the box of a conversation, to send with a few
-    /// words or as it is: the conversation open now, else the one with <paramref name="toPeerId"/>.
-    /// </summary>
-    public void Attach(string toPeerId, string ownerId, ItemVm item, double? at)
+    /// <summary>A video of <paramref name="ownerId"/>'s (mine too), or a moment of it, as a message carries it.</summary>
+    public static ChatVideoDto VideoOf(string ownerId, ItemDto dto, double? at) => new()
     {
-        var video = new ChatVideoDto
+        OwnerId = ownerId, ItemId = dto.Id, Name = dto.Name, Size = dto.Size, DurationMs = dto.DurationMs,
+        AtSeconds = at is { } s ? Math.Max(0, Math.Round(s)) : null,
+    };
+
+    /// <summary>The video goes into the box of the conversation with <paramref name="toPeerId"/>, which opens, to send with a few words or as it is.</summary>
+    public void Attach(string toPeerId, ChatVideoDto video)
+    {
+        Thread(toPeerId).Attachment = video;
+        Open(toPeerId);
+    }
+
+    /// <summary>One person a video can be sent to (the "Send in a message" list).</summary>
+    public sealed record Recipient(string PeerId, string Text, bool Online, int Group);
+
+    /// <summary>
+    /// Whom a video can go to, in the order a menu lists them: the conversation open now and the video's owner first,
+    /// then the conversations (newest first), then everyone else on the network (online first). Never this PC.
+    /// </summary>
+    public List<Recipient> Recipients(string? ownerId)
+    {
+        var me = _main.Status?.NodeId;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var list = new List<Recipient>();
+        void Add(string id, string label, bool online, int group, string? note = null)
         {
-            OwnerId = ownerId, ItemId = item.Id, Name = item.Name, Size = item.Dto.Size, DurationMs = item.Dto.DurationMs,
-            AtSeconds = at is { } s ? Math.Max(0, Math.Round(s)) : null,
-        };
-        var target = (_main.Nav == "messages" ? Selected : null) ?? (ShowDock ? Docked : null) ?? Thread(toPeerId);
-        target.Attachment = video;
-        Open(target.PeerId);
+            if (id == me || !seen.Add(id)) return;
+            var text = label + (note is null ? "" : "  ·  " + note) + (online ? "" : "  ·  offline");
+            list.Add(new Recipient(id, text, online, group));
+        }
+        var open = _main.Nav == "messages" ? Selected : ShowDock ? Docked : null;
+        if (open is not null) Add(open.PeerId, open.Conversation.Label, open.Conversation.Online, 0, "open now");
+        if (ownerId is not null && ownerId != me)
+        {
+            var owner = _main.Peers.FirstOrDefault(p => p.Id == ownerId);
+            if (owner is not null) Add(owner.Id, owner.Label, owner.Online, 0, "it's theirs");
+        }
+        foreach (var c in Conversations) Add(c.PeerId, c.Label, c.Online, 1);
+        foreach (var p in _main.Peers.OrderByDescending(p => p.Online).ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase))
+            Add(p.Id, p.Label, p.Online, 2);
+        return list;
     }
 
     /// <summary>Plays a video from a message: from the PC that shares it (or from my shares), at its moment if it has one.</summary>
@@ -377,22 +411,61 @@ public sealed partial class ChatViewModel : ObservableObject
         catch (Exception ex) { _main.Error($"Couldn't open “{v.Name}”", ex); }
     }
 
-    /// <summary>Forgets a conversation on this PC (theirs keeps its copy).</summary>
-    public async Task DeleteAsync(ChatThreadVm t)
+    /// <summary>Forgets a conversation on this PC (theirs keeps its copy): it leaves the list.</summary>
+    public async Task DeleteAsync(ChatConversationVm conv)
     {
+        var name = conv.Label;
         if (!await _main.Dialogs.ConfirmAsync("Delete this conversation?",
-                $"Your messages with {t.Conversation.Name} are removed from this PC. {t.Conversation.Name} keeps their copy.", "Delete", danger: true)) return;
-        try { await _main.Api.DeleteAsync($"/api/chat/{t.PeerId}"); }
+                $"Your messages with {name} are removed from this PC and the conversation leaves the list. {name} keeps their copy." + NotSentNote(conv),
+                "Delete", danger: true)) return;
+        try { await _main.Api.DeleteAsync($"/api/chat/{conv.PeerId}"); }
         catch (ApiException ex) when (ex.StatusCode == 404) { }
         catch (Exception ex) { _main.Error("Couldn't delete the conversation", ex); return; }
-        if (Docked == t) Docked = null;
-        if (SelectedConversation == t.Conversation) SelectedConversation = null;
-        Conversations.Remove(t.Conversation);
-        _threads.Remove(t.PeerId);
-        _convs.Remove(t.PeerId);
-        CloseNotice(t.PeerId);
+        if (Docked?.Conversation == conv) Docked = null;
+        if (SelectedConversation == conv) SelectedConversation = null;
+        Conversations.Remove(conv);
+        _threads.Remove(conv.PeerId);
+        _convs.Remove(conv.PeerId);
+        CloseNotice(conv.PeerId);
         ApplyToPeers();
     }
+
+    /// <summary>Empties a conversation on this PC: the person stays in the list, the messages go (theirs keeps its copy).</summary>
+    public async Task ClearAsync(ChatConversationVm conv)
+    {
+        var name = conv.Label;
+        if (!await _main.Dialogs.ConfirmAsync("Clear the messages?",
+                $"Every message with {name} is removed from this PC; the conversation stays, empty. {name} keeps their copy." + NotSentNote(conv),
+                "Clear", danger: true)) return;
+        try { await _main.Api.PostAsync($"/api/chat/{conv.PeerId}/clear"); }
+        catch (ApiException ex) when (ex.StatusCode == 404) { }
+        catch (Exception ex) { _main.Error("Couldn't clear the conversation", ex); return; }
+        Cleared(conv.PeerId);
+        ApplyToPeers();
+    }
+
+    private static string NotSentNote(ChatConversationVm conv) => conv.Waiting switch
+    {
+        0 => "",
+        1 => "\n\n1 message of yours is still waiting for them: it won't be sent.",
+        var n => $"\n\n{n} messages of yours are still waiting for them: they won't be sent.",
+    };
+
+    /// <summary>The service emptied it (here, or from the event): the list entry and an open conversation follow.</summary>
+    private void Cleared(string peerId)
+    {
+        if (_convs.TryGetValue(peerId, out var c))
+        {
+            Unread = Math.Max(0, Unread - c.Unread);
+            c.Unread = 0; c.Waiting = 0; c.Preview = "";
+        }
+        if (_threads.TryGetValue(peerId, out var t)) t.ClearAll();
+        CloseNotice(peerId);
+    }
+
+    [RelayCommand] private Task ClearConversation(ChatConversationVm? conv) => conv is null ? Task.CompletedTask : ClearAsync(conv);
+    [RelayCommand] private Task DeleteConversation(ChatConversationVm? conv) => conv is null ? Task.CompletedTask : DeleteAsync(conv);
+    [RelayCommand] private void ToggleMuteConversation(ChatConversationVm? conv) { if (conv is not null) SetMuted(conv, !conv.Muted); }
 
     public void SetMuted(ChatConversationVm conv, bool muted)
     {
@@ -448,7 +521,7 @@ public sealed partial class ChatConversationVm : ObservableObject
     public string Initials => Peer?.Initials ?? PeerVm.InitialsOf(Name, Name);
     public bool Online => Peer?.Online == true;
     public string WhenText => LastAt == default ? "" : ChatViewModel.ListTime(LastAt);
-    public string PreviewText => TypingNow ? "typing…" : Preview;
+    public string PreviewText => TypingNow ? "typing…" : Preview.Length > 0 ? Preview : "No messages";
     public string MuteMenu => Muted ? "Unmute" : "Mute notifications";
 
     partial void OnNameChanged(string value) { OnPropertyChanged(nameof(Label)); OnPropertyChanged(nameof(Initials)); }
@@ -478,6 +551,7 @@ public sealed partial class ChatConversationVm : ObservableObject
         Unread = dto.Unread;
         Waiting = dto.Waiting;
         if (dto.Last is { } last) SetLast(last);
+        else Preview = ""; // cleared: listed, empty
     }
 
     public void SetLast(ChatMessageDto m)
@@ -619,6 +693,14 @@ public sealed partial class ChatThreadVm : ObservableObject
 
     public void MarkAllRead() { foreach (var m in Messages) m.Read = true; }
 
+    /// <summary>Cleared on this PC: nothing left to show (what is being written stays in the box).</summary>
+    public void ClearAll()
+    {
+        Messages.Clear();
+        HasMore = false;
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
     public void ShowTyping() { TypingNow = true; _typing.Stop(); _typing.Start(); }
 
     /// <summary>Day lines, messages run together by the same writer, and where "Delivered / Seen" shows (the last of mine).</summary>
@@ -674,7 +756,8 @@ public sealed partial class ChatThreadVm : ObservableObject
 
     [RelayCommand] private void RemoveAttachment() => Attachment = null;
     [RelayCommand] private void ToggleMute() => _chat.SetMuted(Conversation, !Conversation.Muted);
-    [RelayCommand] private Task Delete() => _chat.DeleteAsync(this);
+    [RelayCommand] private Task Clear() => _chat.ClearAsync(Conversation);
+    [RelayCommand] private Task Delete() => _chat.DeleteAsync(Conversation);
     [RelayCommand] private void OpenPeer() { if (Conversation.Peer is { } p) _main.SelectPeer(p); }
 }
 

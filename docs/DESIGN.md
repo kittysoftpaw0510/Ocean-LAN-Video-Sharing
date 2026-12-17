@@ -738,11 +738,15 @@ itself when that PC is back.
   taken in (beyond: 429). Line breaks kept (at most two in a row), control characters dropped.
 - A message may carry a video (`ChatVideoDto`: owner, item, name, size, length) and a moment of it (`atSeconds`): a
   card that plays from the PC that shares it, at that moment, under that video's own access rule (a locked one asks
-  to be unlocked on the owner's page). From a video's menu ("Send in a message") and the player ("Share this moment").
+  to be unlocked on the owner's page). Any node's video or one of mine (My shares: it plays from this PC on theirs).
+  "Send in a message" (a video's menu, in My shares too) and the player's "Share this moment" list the people to send
+  it to: the conversation open now and the video's owner first, then the conversations, then everyone else; picking
+  one opens that conversation with the video in its box.
 - Local API: `GET /api/chat` (conversations), `GET /api/chat/{peer}?before=&limit=`, `POST /api/chat/{peer}`
-  `{text, video?}`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `DELETE /api/chat/{peer}` (this
-  PC's copy only). Events: `chat` (a message, either way), `chatState`, `chatRead`, `chatTyping`; each carries the
-  unread total.
+  `{text, video?}`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`
+  (empties it, it stays listed), `DELETE /api/chat/{peer}` (gone from the list). Both act on this PC's copy only;
+  mine still waiting for that PC are dropped, never sent. Events: `chat` (a message, either way), `chatState`,
+  `chatRead`, `chatCleared`, `chatTyping`; each carries the unread total.
 - App: Library › Messages (every conversation, newest first; New writes to any node) and the conversation docked to
   the right of any page, beside the player too (Message on a node's page or its menu). Unread messages: a blue badge
   on Messages, on the node in the list and on the tray icon. A message while the window is away: Ocean's own notice

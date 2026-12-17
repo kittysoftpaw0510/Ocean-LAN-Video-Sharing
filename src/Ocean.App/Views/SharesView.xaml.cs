@@ -156,6 +156,14 @@ public partial class SharesView : UserControl
         if (sender is MenuItem { DataContext: LocalItemVm item }) Vm?.OpenNotesCommand.Execute(item);
     }
 
+    /// <summary>"Send in a message": the people to send one of my videos to (it plays from this PC on theirs).</summary>
+    private void SendInChat_SubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource != sender || sender is not MenuItem { DataContext: LocalItemVm item } menu) return;
+        if (Window.GetWindow(this)?.DataContext is not MainViewModel main || main.Status?.NodeId is not { } me) return;
+        ChatMenus.Fill(menu, main.Chat, ChatViewModel.VideoOf(me, item.Dto, null));
+    }
+
     private void ScheduleCast_Click(object sender, RoutedEventArgs e)
     {
         if (sender is MenuItem { DataContext: LocalItemVm item, Tag: string minutes } && Vm is not null) _ = Vm.ScheduleCastAsync(item, minutes);
