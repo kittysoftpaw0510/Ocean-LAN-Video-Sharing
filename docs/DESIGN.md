@@ -795,7 +795,7 @@ itself when that PC is back.
   the bubble (one count of 2 when both chose the same). `POST /p/chat/react` `{id, emoji?}` (none takes it back). Mine
   is kept with the message and marked pending until the other PC answers; it goes with the next delivery pass, after
   the waiting messages, and only the latest one is sent. Theirs is taken only for a message there, at most as often
-  as messages. Six quick ones under the mouse and in the menu, "+" for the whole emoji tab; clicking my pill takes
+  as messages. Six quick ones in a row, under the mouse and at the top of a message's right-click menu (mine lit), "+" for the whole emoji tab; clicking my pill takes
   mine back.
 - Taking back: one of mine still waiting (`DELETE /api/chat/{peer}/messages/{id}`) is gone from this PC and never
   sent; refused (409) once it is there, or while it is on its way (`Chat._inFlight`, set when a delivery pass picks it,

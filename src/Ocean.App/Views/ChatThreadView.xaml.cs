@@ -252,11 +252,27 @@ public partial class ChatThreadView : UserControl
         else OpenReactions(m, target);
     }
 
-    /// <summary>React, from a message's right-click menu.</summary>
-    private void ReactMenu_Click(object sender, RoutedEventArgs e)
+    /// <summary>A quick reaction in the row at the top of a message's right-click menu (mine again: taken back).</summary>
+    private void MenuReact_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is MenuItem { DataContext: string emoji } item && ItemsControl.ItemsControlFromItemContainer(item) is { DataContext: ChatMessageVm m })
-            m.ReactCommand.Execute(emoji);
+        if (sender is not Button { Tag: string emoji } b || MenuOf(b) is not { DataContext: ChatMessageVm m } menu) return;
+        menu.IsOpen = false;
+        m.ReactCommand.Execute(emoji);
+    }
+
+    /// <summary>+ in that row: every emoji, beside the message.</summary>
+    private void MenuReactMore_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button b || MenuOf(b) is not { DataContext: ChatMessageVm m } menu) return;
+        menu.IsOpen = false;
+        OpenReactPicker(m, LineOf(menu.PlacementTarget as FrameworkElement ?? b));
+    }
+
+    private static ContextMenu? MenuOf(DependencyObject? d)
+    {
+        for (; d is not null; d = System.Windows.Media.VisualTreeHelper.GetParent(d) ?? LogicalTreeHelper.GetParent(d))
+            if (d is ContextMenu menu) return menu;
+        return null;
     }
 
     /// <summary>
@@ -289,21 +305,22 @@ public partial class ChatThreadView : UserControl
         }
         var more = new Button { Style = (Style)FindResource("BtnIcon"), Width = 36, Height = 36, FontSize = 14, Content = "\uE710", ToolTip = "Any emoji" };
         AutomationProperties.SetName(more, "Any emoji");
-        more.Click += (_, _) =>
-        {
-            ReactPopup.IsOpen = false;
-            // every emoji, for this message (no stickers: a reaction is an emoji)
-            _reactingTo = m;
-            FillPicker();
-            StickersTab.Visibility = Visibility.Collapsed;
-            EmojiTab.IsChecked = true;
-            Picker.PlacementTarget = target;
-            Picker.Placement = PlacementMode.Bottom;
-            Picker.IsOpen = true;
-        };
+        more.Click += (_, _) => { ReactPopup.IsOpen = false; OpenReactPicker(m, target); };
         ReactRow.Children.Add(more);
         ReactPopup.PlacementTarget = target;
         ReactPopup.IsOpen = true;
+    }
+
+    /// <summary>Every emoji, for this message, under it (no stickers: a reaction is an emoji).</summary>
+    private void OpenReactPicker(ChatMessageVm m, FrameworkElement target)
+    {
+        _reactingTo = m;
+        FillPicker();
+        StickersTab.Visibility = Visibility.Collapsed;
+        EmojiTab.IsChecked = true;
+        Picker.PlacementTarget = target;
+        Picker.Placement = PlacementMode.Bottom;
+        Picker.IsOpen = true;
     }
 
     /// <summary>One file dropped on the conversation goes into the box (a folder, or several files at once, don't).</summary>

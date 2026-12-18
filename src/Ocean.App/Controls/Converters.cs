@@ -67,6 +67,13 @@ public sealed class EqualsToVisibilityConverter : IValueConverter
     public object ConvertBack(object? value, Type t, object? p, CultureInfo c) => throw new NotSupportedException();
 }
 
+/// <summary>True when the two values are the same (an emoji and a message's reaction, say).</summary>
+public sealed class SameConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) => values.Length == 2 && Equals(values[0], values[1]);
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 public sealed class ProgressConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type t, object? p, CultureInfo c)

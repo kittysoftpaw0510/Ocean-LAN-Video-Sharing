@@ -53,6 +53,7 @@
     <c:CountToVisibilityConverter x:Key="ZeroToVis" Invert="True"/>
     <c:BytesConverter x:Key="Bytes"/>
     <c:EqualsConverter x:Key="Equals"/>
+    <c:SameConverter x:Key="Same"/>
     <c:EqualsToVisibilityConverter x:Key="EqualsToVis"/>
     <c:ProgressConverter x:Key="Progress"/>
     <c:FractionWidthConverter x:Key="FractionWidth"/>

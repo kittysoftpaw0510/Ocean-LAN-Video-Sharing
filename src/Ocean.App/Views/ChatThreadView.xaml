@@ -58,22 +58,46 @@
                         ToolTipService.InitialShowDelay="700">
                     <Border.ContextMenu>
                         <ContextMenu>
+                            <!-- the quick reactions in a row on top, as React under the mouse shows them; mine lit (again:
+                                 taken back); + for any emoji. Not a menu entry of its own: no highlight across it. -->
+                            <MenuItem Focusable="False" StaysOpenOnClick="True" AutomationProperties.Name="React">
+                                <MenuItem.Template>
+                                    <ControlTemplate TargetType="MenuItem"><ContentPresenter ContentSource="Header" Margin="4,0,4,2"/></ControlTemplate>
+                                </MenuItem.Template>
+                                <MenuItem.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ItemsControl ItemsSource="{x:Static vm:ChatMessageVm.QuickReactions}" Focusable="False">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button x:Name="Quick" Style="{StaticResource BtnGhost}" Width="34" Height="34" Padding="0" Margin="0,0,1,0" Tag="{Binding}"
+                                                            Click="MenuReact_Click" AutomationProperties.Name="{Binding}">
+                                                        <c:EmojiView Emoji="{Binding}" Width="22" Height="22"/>
+                                                    </Button>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Value="True">
+                                                            <DataTrigger.Binding>
+                                                                <MultiBinding Converter="{StaticResource Same}">
+                                                                    <Binding/>
+                                                                    <Binding Path="DataContext.MyReaction" RelativeSource="{RelativeSource AncestorType=ContextMenu}"/>
+                                                                </MultiBinding>
+                                                            </DataTrigger.Binding>
+                                                            <Setter TargetName="Quick" Property="Background" Value="{StaticResource AccentSoft}"/>
+                                                            <Setter TargetName="Quick" Property="ToolTip" Value="Take it back"/>
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Button Style="{StaticResource BtnIcon}" Width="34" Height="34" FontSize="14" Content="&#xE710;" Click="MenuReactMore_Click"
+                                                ToolTip="Any emoji" AutomationProperties.Name="Any emoji"/>
+                                    </StackPanel>
+                                </MenuItem.Header>
+                            </MenuItem>
+                            <Separator/>
                             <MenuItem Header="Reply" Command="{Binding ReplyCommand}">
                                 <MenuItem.Icon><TextBlock Text="&#xE97A;" Style="{StaticResource Icon}"/></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="React" ItemsSource="{x:Static vm:ChatMessageVm.QuickReactions}">
-                                <MenuItem.Icon><TextBlock Text="&#xE76E;" Style="{StaticResource Icon}"/></MenuItem.Icon>
-                                <MenuItem.ItemContainerStyle>
-                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-                                        <Setter Property="Header" Value="{Binding}"/>
-                                        <Setter Property="HeaderTemplate">
-                                            <Setter.Value><DataTemplate><c:EmojiView Emoji="{Binding}" Width="20" Height="20"/></DataTemplate></Setter.Value>
-                                        </Setter>
-                                        <EventSetter Event="Click" Handler="ReactMenu_Click"/>
-                                    </Style>
-                                </MenuItem.ItemContainerStyle>
-                            </MenuItem>
-                            <Separator/>
                             <MenuItem Header="Copy text" Command="{Binding CopyCommand}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}">
                                 <MenuItem.Icon><TextBlock Text="&#xE8C8;" Style="{StaticResource Icon}"/></MenuItem.Icon>
                             </MenuItem>
