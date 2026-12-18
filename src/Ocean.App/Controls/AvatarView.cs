@@ -9,6 +9,8 @@ namespace Ocean.App.Controls;
 /// <summary>
 /// A person in a circle: their picture when their PC has one (<see cref="Avatars"/>), else their initials on their
 /// colour. Size it with Width/Height; <see cref="PeerId"/> "me" (or my node id) is this PC's user.
+/// The mouse on it shows the picture big (with <see cref="Tip"/> under it); without a picture, only the tip, if any.
+/// Use <see cref="Tip"/>, not ToolTip: a ToolTip set on it takes the place of the big picture.
 /// </summary>
 public sealed class AvatarView : Grid
 {
@@ -19,6 +21,20 @@ public sealed class AvatarView : Grid
 
     public string? PeerId { get => (string?)GetValue(PeerIdProperty); set => SetValue(PeerIdProperty, value); }
     public string Initials { get => (string)GetValue(InitialsProperty); set => SetValue(InitialsProperty, value); }
+
+    /// <summary>Words under the big picture (who it is, say): a tip of their own when there's no picture.</summary>
+    public static readonly DependencyProperty TipProperty = DependencyProperty.Register(nameof(Tip), typeof(string), typeof(AvatarView),
+        new PropertyMetadata(null, (d, _) => ((AvatarView)d).Refresh()));
+    public string? Tip { get => (string?)GetValue(TipProperty); set => SetValue(TipProperty, value); }
+
+    /// <summary>Pixels a side of the big picture: the picture's own size is 192.</summary>
+    private const double Big = 160;
+    /// <summary>
+    /// Stands for the big picture until the mouse is on it (<see cref="OnToolTipOpening"/> makes it then, so a list
+    /// of people makes none it doesn't show). A ToolTip that is neither this nor the one made is someone else's.
+    /// </summary>
+    private static readonly object Pending = new();
+    private ToolTip? _made;
 
     private static readonly Brush Ink = Frozen(Color.FromRgb(0x0A, 0x11, 0x20));
     private readonly Border _circle = new();
@@ -54,6 +70,35 @@ public sealed class AvatarView : Grid
         _brush.ImageSource = img;
         _photo.Visibility = img is null ? Visibility.Collapsed : Visibility.Visible;
         _circle.Visibility = img is null ? Visibility.Visible : Visibility.Hidden;
+        // a tip only when there's something to show: none would hide one of what it's in (a row's, say)
+        if (IsMine(ToolTip)) ToolTip = img is not null || !string.IsNullOrEmpty(Tip) ? Pending : null;
+    }
+
+    private bool IsMine(object? tip) => tip is null || ReferenceEquals(tip, Pending) || ReferenceEquals(tip, _made);
+
+    protected override void OnToolTipOpening(ToolTipEventArgs e)
+    {
+        base.OnToolTipOpening(e);
+        if (!IsMine(ToolTip)) return;
+        var img = Avatars.Get(PeerId);
+        var tip = Tip;
+        if (img is null && string.IsNullOrEmpty(tip)) { e.Handled = true; return; }
+
+        var panel = new StackPanel();
+        if (img is not null)
+        {
+            var big = new Ellipse { Width = Big, Height = Big, Fill = new ImageBrush(img) { Stretch = Stretch.UniformToFill }, Margin = new Thickness(0, 4, 0, 4) };
+            RenderOptions.SetBitmapScalingMode(big, BitmapScalingMode.HighQuality);
+            panel.Children.Add(big);
+        }
+        if (!string.IsNullOrEmpty(tip))
+            panel.Children.Add(new TextBlock
+            {
+                Text = tip, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+                MaxWidth = img is null ? 400 : Big + 40, Margin = new Thickness(0, img is null ? 0 : 2, 0, img is null ? 0 : 2),
+            });
+        // read after this: the one made now is the one shown
+        ToolTip = _made = new ToolTip { Content = panel };
     }
 
     private static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }

@@ -820,9 +820,11 @@ itself when that PC is back.
 - Another PC fetches `GET /p/avatar` once per fingerprint, accepts only bytes with that fingerprint, keeps them in
   `cache\avatars\{node}-{hash}.jpg` (the node's older ones deleted) and serves them as `/api/peers/{id}/avatar`,
   also while that PC is offline. `PeerDto.Avatar` tells the app the fingerprint.
-- App: `Avatars` holds each picture once (decoded at 128 px) and tells the circles when one arrives or changes
+- App: `Avatars` holds each picture once (decoded at its own 192 px) and tells the circles when one arrives or changes
   (one not to be had is asked again after a minute). `AvatarView` shows it, or the initials on the person's colour:
-  the list of PCs, a PC's page, notes, Settings.
+  the list of PCs, a PC's page, notes, messages, Settings. The mouse on a circle with a picture (mine too) shows it
+  big, 160 px, with the circle's `Tip` under it (who wrote a note); without a picture only the `Tip`, if any, and
+  otherwise no tip at all (a row's own then shows). The big one is made only when it opens.
 
 ## Transcripts (`Ocean.Core.Media.Transcripts`, app: `PlayerViewModel.Transcripts`)
 

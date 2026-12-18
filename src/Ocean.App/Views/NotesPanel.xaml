@@ -117,7 +117,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <c:AvatarView Width="28" Height="28" VerticalAlignment="Top" Margin="0,1,10,0" ToolTip="{Binding AuthorTip}"
+                                    <c:AvatarView Width="28" Height="28" VerticalAlignment="Top" Margin="0,1,10,0" Tip="{Binding AuthorTip}"
                                                   PeerId="{Binding AuthorId}" Initials="{Binding Initials}"/>
                                     <StackPanel Grid.Column="1">
                                         <!-- who, when, the moment, menu -->

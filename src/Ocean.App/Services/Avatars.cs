@@ -11,8 +11,11 @@ namespace Ocean.App.Services;
 /// </summary>
 public static class Avatars
 {
-    /// <summary>Pixels a side the pictures are kept at here (the biggest circle is 64 px; sharp at 150 % scaling).</summary>
-    private const int Decode = 128;
+    /// <summary>
+    /// Pixels a side the pictures are kept at here: their own size (about 150 KB each), for the big one the mouse
+    /// shows (160 px). One bigger than it should be is brought down to it.
+    /// </summary>
+    private const int Decode = Ocean.Core.Protocol.AvatarLimits.Size;
 
     private static Func<ApiClient?> _api = () => null;
     private static string? _myId;
