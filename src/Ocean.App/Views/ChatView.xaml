@@ -31,7 +31,8 @@
             </DockPanel>
 
             <ListBox Grid.Row="1" ItemsSource="{Binding Conversations}" SelectedItem="{Binding SelectedConversation, Mode=TwoWay}" ItemContainerStyle="{StaticResource ConvItem}" ItemTemplate="{StaticResource ConversationTemplate}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"/>
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
+                     PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown"/>
 
             <!-- no conversation yet -->
             <StackPanel Grid.Row="1" Margin="24,10,24,0" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">

@@ -807,7 +807,11 @@ itself when that PC is back.
   and nothing pops up in the corner (`ChatViewModel.WindowThread`, `ChatWindowActive`); what can't be done there
   (a video that won't play) shows as a short note in it; a video or someone's page opens in Ocean's window, which
   comes forward. It remembers its place and size (back on the main screen if that screen is gone) and Keep on top
-  (`chat.json`); the taskbar button carries the unread count. Ctrl+N writes to someone, Ctrl+W closes it.
+  (`chat.json`); the taskbar button carries the unread count. Ctrl+N writes to someone, Ctrl+W closes it. A button
+  beside the pin opens Ocean's window on its Messages page, at the conversation shown (`OpenInOcean`).
+- A conversation in either list: the left button opens it; the right one doesn't pick it (that would open it) but
+  brings up its menu, the row lit meanwhile: Open, Open in a separate window (not in that window), Show their videos,
+  Mark as read (when there's unread), Mute, Clear messages, Delete conversation.
 
 ## User pictures (`Ocean.Service.State.AvatarStore`, app: `Services.Avatars`, `Controls.AvatarView`, `AvatarCropWindow`)
 

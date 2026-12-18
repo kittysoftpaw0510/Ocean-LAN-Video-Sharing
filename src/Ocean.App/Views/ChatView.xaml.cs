@@ -20,4 +20,7 @@ public partial class ChatView : UserControl
     }
 
     private void New_Picked(PeerVm peer) => (DataContext as ChatViewModel)?.NewConversationCommand.Execute(peer);
+
+    /// <summary>The right button doesn't pick a conversation (that would open it): it only brings up its menu.</summary>
+    private void List_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
 }

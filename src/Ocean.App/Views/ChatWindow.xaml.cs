@@ -29,6 +29,8 @@ public partial class ChatWindow : Window
     private readonly ChatViewModel _chat;
     /// <summary>The pin in the conversation's header (narrow: the list's header isn't there).</summary>
     private readonly ToggleButton ThreadPin;
+    /// <summary>What the list's header has (Ocean's window, the pin), in the conversation's when narrow.</summary>
+    private readonly StackPanel ThreadTools;
     private readonly DispatcherTimer _noteTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private bool _wide;
     private bool _syncing;
@@ -39,7 +41,10 @@ public partial class ChatWindow : Window
         InitializeComponent();
         ThreadPin = new ToggleButton { Style = (Style)FindResource("PinBtn") };
         ThreadPin.Click += Pin_Click;
-        Thread.HeaderExtra = ThreadPin;
+        ThreadTools = new StackPanel { Orientation = Orientation.Horizontal };
+        ThreadTools.Children.Add(new Button { Style = (Style)FindResource("OceanBtn") });
+        ThreadTools.Children.Add(ThreadPin);
+        Thread.HeaderExtra = ThreadTools;
         DataContext = chat;
         Icon = IconFactory.WindowIcon();
         Place();
@@ -136,8 +141,8 @@ public partial class ChatWindow : Window
             ListPane.BorderThickness = new Thickness(0);
         }
         Thread.CanGoBack = !_wide;
-        // the pin shows once: in the list's header, or in the conversation's when that is all there is
-        ThreadPin.Visibility = _wide ? Visibility.Collapsed : Visibility.Visible;
+        // the pin (and Ocean's window) show once: in the list's header, or in the conversation's when that is all there is
+        ThreadTools.Visibility = _wide ? Visibility.Collapsed : Visibility.Visible;
         _syncing = true;
         List.SelectedItem = thread?.Conversation;
         _syncing = false;
@@ -161,6 +166,18 @@ public partial class ChatWindow : Window
         _chat.WindowThread = t;
         // (a click picks it and the cursor goes to the box; the arrow keys only look through the list, when wide)
         if (!_wide || Mouse.LeftButton == MouseButtonState.Pressed) t.RequestFocus();
+    }
+
+    /// <summary>The right button doesn't pick a conversation (that would open it): it only brings up its menu.</summary>
+    private void List_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    /// <summary>A conversation's menu, here: without "Open in a separate window" (this is it).</summary>
+    private void List_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject hit
+            || ItemsControl.ContainerFromElement(List, hit) is not ListBoxItem { ContextMenu: { } menu }) return;
+        foreach (var item in menu.Items.OfType<MenuItem>())
+            if (item.Tag as string == "NotInWindow") item.Visibility = Visibility.Collapsed;
     }
 
     private void List_KeyDown(object sender, KeyEventArgs e)

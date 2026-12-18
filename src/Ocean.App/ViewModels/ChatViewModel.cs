@@ -392,6 +392,15 @@ public sealed partial class ChatViewModel : ObservableObject
     /// <summary>Ocean's window, forward: what was asked from the Messages window (a video, someone's page) opens there.</summary>
     public void BringOceanForward() { if (!WindowActive) ShowWindow?.Invoke(); }
 
+    /// <summary>From the Messages window: Ocean's window, on its Messages page, at the conversation the window shows (if one is).</summary>
+    [RelayCommand]
+    private void OpenInOcean()
+    {
+        ShowWindow?.Invoke();
+        _main.ShowMessages();
+        if (WindowThread is { } t) Open(t.PeerId);
+    }
+
     /// <summary>The docked conversation, on the Messages page instead (more room, every conversation beside it).</summary>
     [RelayCommand]
     private void OpenInMessages()
@@ -546,6 +555,27 @@ public sealed partial class ChatViewModel : ObservableObject
         if (_threads.TryGetValue(peerId, out var t)) t.ClearAll();
         CloseNotice(peerId);
     }
+
+    /// <summary>From a conversation's menu: where it was asked, the Messages window or Ocean's Messages page.</summary>
+    [RelayCommand]
+    private void OpenConversation(ChatConversationVm? conv)
+    {
+        if (conv is null) return;
+        if (ChatWindowActive) ShowChatWindow?.Invoke(conv.PeerId);
+        else Open(conv.PeerId);
+    }
+
+    [RelayCommand] private void OpenConversationInWindow(ChatConversationVm? conv) { if (conv is not null) ShowChatWindow?.Invoke(conv.PeerId); }
+
+    [RelayCommand]
+    private void ShowConversationPeer(ChatConversationVm? conv)
+    {
+        if (conv?.Peer is not { } p) return;
+        BringOceanForward();
+        _main.SelectPeer(p);
+    }
+
+    [RelayCommand] private void MarkConversationRead(ChatConversationVm? conv) { if (conv is { Unread: > 0 }) _ = MarkReadAsync(conv); }
 
     [RelayCommand] private Task ClearConversation(ChatConversationVm? conv) => conv is null ? Task.CompletedTask : ClearAsync(conv);
     [RelayCommand] private Task DeleteConversation(ChatConversationVm? conv) => conv is null ? Task.CompletedTask : DeleteAsync(conv);

@@ -21,6 +21,7 @@
                 <Setter Property="Content" Value="&#xE718;"/>
                 <Setter Property="ToolTip" Value="Keep on top of other windows"/>
                 <Setter Property="AutomationProperties.Name" Value="Keep on top"/>
+                <Setter Property="Margin" Value="2,0,0,0"/>
                 <Style.Triggers>
                     <Trigger Property="IsChecked" Value="True">
                         <Setter Property="Foreground" Value="{StaticResource Accent}"/>
@@ -28,6 +29,16 @@
                         <Setter Property="ToolTip" Value="On top of other windows: click to let it go behind"/>
                     </Trigger>
                 </Style.Triggers>
+            </Style>
+            <!-- Ocean's window, on its Messages page (at the conversation shown here, if one is) -->
+            <Style x:Key="OceanBtn" TargetType="Button" BasedOn="{StaticResource BtnIcon}">
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Width" Value="30"/>
+                <Setter Property="Height" Value="30"/>
+                <Setter Property="Content" Value="&#xE740;"/>
+                <Setter Property="ToolTip" Value="Open in Ocean's window (Messages page)"/>
+                <Setter Property="AutomationProperties.Name" Value="Open in Ocean's window"/>
+                <Setter Property="Command" Value="{Binding OpenInOceanCommand}"/>
             </Style>
         </ResourceDictionary>
     </Window.Resources>
@@ -43,7 +54,8 @@
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <DockPanel x:Name="Header" Margin="18,12,10,8">
-                    <ToggleButton x:Name="ListPin" DockPanel.Dock="Right" Style="{StaticResource PinBtn}" Margin="2,0,0,0" Click="Pin_Click"/>
+                    <ToggleButton x:Name="ListPin" DockPanel.Dock="Right" Style="{StaticResource PinBtn}" Click="Pin_Click"/>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource OceanBtn}" Margin="2,0,0,0"/>
                     <v:NewMessageButton x:Name="New" DockPanel.Dock="Right" IconOnly="True" Anchor="{Binding ElementName=Header}" Picked="New_Picked"/>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="Messages" FontSize="17" FontWeight="SemiBold"/>
@@ -52,7 +64,8 @@
                 </DockPanel>
                 <ListBox x:Name="List" Grid.Row="1" ItemsSource="{Binding Conversations}" ItemContainerStyle="{StaticResource ConvItem}" ItemTemplate="{StaticResource ConversationTemplate}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
-                         Padding="0,0,0,8" SelectionChanged="List_SelectionChanged" KeyDown="List_KeyDown" AutomationProperties.Name="Conversations"/>
+                         Padding="0,0,0,8" SelectionChanged="List_SelectionChanged" KeyDown="List_KeyDown" AutomationProperties.Name="Conversations"
+                         PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown" ContextMenuOpening="List_ContextMenuOpening"/>
                 <!-- no conversation yet -->
                 <StackPanel Grid.Row="1" Margin="20,24,20,0" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="&#xE8F2;" Style="{StaticResource Icon}" FontSize="28" Foreground="{StaticResource AccentDim}" HorizontalAlignment="Center"/>
