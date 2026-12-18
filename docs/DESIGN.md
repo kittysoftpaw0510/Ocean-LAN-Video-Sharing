@@ -120,7 +120,8 @@ When A and C have no network path to each other but both reach B, B bridges them
   answers 304 and only its load when nothing changed. A node not heard directly is listed as reached through
   every node that offers it (`Peer.Bridges`; `PeerDto.via` names the one in use, `viaCount` how many there are).
   A direct beacon always wins: a node heard within its silence limit is never bridged.
-- A sends C's request to a bridge as `/p/via/{C's id}/p/…` (catalog, stream, thumb, access, ping only). The least
+- A sends C's request to a bridge as `/p/via/{C's id}/p/…` (only what `Via.IsRelayable` lists: catalog, stream,
+  thumb, access, ping, the lighter copies, multicast, ratings, screen sharing, messages and pictures). The least
   busy bridge is chosen (its reported load plus what A itself started lately); a video keeps its bridge while it
   plays (sticky per path for 2 min), so seeking stays on one connection. A bridge that fails (connect error, or
   an answer marked `X-Ocean-Via-Error`: off / busy / unreachable / loop / failed) is skipped for 15 s to 10 min
@@ -727,7 +728,10 @@ on a third one: no server, no broadcast. What is written to a PC that is offline
 itself when that PC is back.
 
 - Peer API, POSTs only (they pass bridges and reverse links): `/p/chat` `{id, text, sentAt, video?}` (`/p/chat/card`
-  with `file?` or `screen?`), `/p/chat/seen` `{upTo}`, `/p/chat/typing`. The sender is the calling PC (its certificate), never the request. The id is the
+  with `file?` or `screen?`), `/p/chat/seen` `{upTo}`, `/p/chat/typing`. All of `/p/chat` is in `Via.IsRelayable`
+  (a file offered is fetched through the bridge too); through a bridge whose Ocean doesn't pass messages on (400),
+  mine wait with the reason `bridge` until it is updated. The sender is the calling PC (its certificate; through a
+  bridge, the origin that signed the request), never the request. The id is the
   writer's: a message delivered twice is kept once. The writer's clock is trusted only up to "now".
 - Delivery (`Chat.DeliverAsync`): one pass per PC at a time, oldest first, stopping at the first that can't go; every
   waiting message carries why (`offline`, `unreachable`, `old` = a 404 from an Ocean without chat). A file or a screen

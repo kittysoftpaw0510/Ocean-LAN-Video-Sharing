@@ -592,6 +592,9 @@ public sealed class Chat : IDisposable
             if (resp.IsSuccessStatusCode) return (true, "");
             // an Ocean without chat (or without cards) answers 404: kept until it is updated (VersionChanged tries again)
             if (resp.StatusCode == HttpStatusCode.NotFound) return (false, "old");
+            // reached through another PC whose Ocean doesn't pass messages on (400, "unsupported"): kept until that PC is
+            // updated (the retry every minute tries again)
+            if (peer.Bridged && resp.StatusCode == HttpStatusCode.BadRequest) return (false, "bridge");
             _log.LogInformation("chat: {Peer} refused a message ({Status})", peer.Name, (int)resp.StatusCode);
             return (false, "unreachable");
         }

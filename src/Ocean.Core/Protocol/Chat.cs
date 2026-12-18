@@ -28,7 +28,7 @@ public sealed class ChatMessageDto
     public string? Sticker { get; set; }
     /// <summary>Mine only: <see cref="ChatStates"/>.</summary>
     public string State { get; set; } = "";
-    /// <summary>Mine, waiting: why it hasn't gone yet ("offline", "unreachable", "old").</summary>
+    /// <summary>Mine, waiting: why it hasn't gone yet ("offline", "unreachable", "old", "bridge": the PC in between can't pass messages on).</summary>
     public string? Reason { get; set; }
     /// <summary>Theirs only: I have seen it.</summary>
     public bool Read { get; set; }

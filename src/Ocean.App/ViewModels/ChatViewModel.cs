@@ -1227,6 +1227,7 @@ public sealed partial class ChatMessageVm : ObservableObject
             "offline" => "Waiting  ·  goes when they're online",
             "unreachable" => "Waiting  ·  can't reach their PC right now",
             "old" => "Waiting  ·  their Ocean needs an update for messages",
+            "bridge" => "Waiting  ·  the PC that connects you needs an Ocean update to pass messages on",
             _ => "Sending…",
         },
         ChatStates.Delivered => "Delivered",
