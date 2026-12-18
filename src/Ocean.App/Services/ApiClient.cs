@@ -71,6 +71,15 @@ public sealed class ApiClient
         return await resp.Content.ReadFromJsonAsync<T>(Json.Options, ct);
     }
 
+    public async Task<T?> PostBytesAsync<T>(string path, byte[] body, string contentType, CancellationToken ct = default)
+    {
+        using var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        using var resp = await _http.PostAsync(path, content, ct);
+        if (!resp.IsSuccessStatusCode) throw await ApiException.From(resp, ct);
+        return await resp.Content.ReadFromJsonAsync<T>(Json.Options, ct);
+    }
+
     public async Task DeleteAsync(string path, CancellationToken ct = default)
     {
         using var resp = await _http.DeleteAsync(path, ct);

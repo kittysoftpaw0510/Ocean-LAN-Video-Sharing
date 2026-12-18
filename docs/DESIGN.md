@@ -778,6 +778,27 @@ itself when that PC is back.
   skin tones, flags, joined ones (WPF draws them in pieces), clock faces, arrows, keycaps or zodiac; the picker makes
   both tabs once and after that changes only their "Used lately" row; a message of up to three emoji and nothing else shows big. The last ones used come first
   (`%LocalAppData%\Ocean\chat.json`).
+- Or a sticker someone made (`Core.Protocol.StickerFile`): the picker's "My stickers" starts with Add, which makes
+  one from a picture or a GIF (`Services.StickerMaker`: PNG, JPEG turned as the camera was held, every frame of a
+  GIF at its own pace, BMP, TIFF, and whatever else Windows reads; each frame brought down at once to twice a
+  sticker's size, then by area averaging to at most 160 px a side, never up; a GIF too big for 1 MB is made smaller and
+  keeps fewer frames, neighbours merged with their times added, until it fits, or is refused). The file: "OSTK", a
+  format byte, the frames' size, their number and how many a row holds, each frame's time, then one PNG with every
+  frame on it (checked on every PC: sizes within the limits, the PNG's own size the sheet's, its end there). Its id is
+  `c/` and the SHA-256 of the file: the same picture is the same sticker everywhere, and what a PC fetches is checked
+  against the name. Only the id travels, to `/p/chat/custom` (an Ocean without them answers 404: it waits, `old`,
+  and is passed over; the id, 66 long, is also too long for an older Ocean's check, so a quote of one is dropped
+  there). The PC it reaches fetches the file at once from the sender, `GET /p/chat/sticker/{hash}` (any PC of the
+  group, by a name nobody guesses; through a bridge as `/p/catalog/chat/sticker/…`, like every chat route), and the
+  app reads it from its service, `GET /api/stickers/{hash}` (fetched then from any PC whose messages show it, if it
+  isn't here). One that couldn't be had (nobody who has it online) is asked for again every minute while one of them
+  is online and at once when one comes online, for a day; one that left the cache, when its sender comes online. The
+  service (`Social.StickerStore`) keeps the files in `stickers\{hash}.ostk` and the list of mine in
+  `stickers\mine.json` (300 at most; names stay on this PC); the ones not mine are a cache of 64 MB, the ones shown
+  longest ago going first. A sticker in a message can be added to mine from its menu, and taken out again there or
+  with × in the picker (messages still show it). The app keeps the files it read (48 MB) and, as for the app's
+  stickers, each one's first picture and its frames only while it plays; meanwhile a faint square holds its place,
+  and an outline of a picture when nobody who has it is online.
 - Emoji in colour (`Services.ColorEmoji`): WPF draws Segoe UI Emoji in one colour, so the app draws them itself from
   that font: its COLR table (version 0, which Windows 10's font has and Windows 11's keeps beside its newer one) lays
   each colour emoji's glyphs on each other in its CPAL colours; a sequence (skin tone, ZWJ, keycap) is joined by the
@@ -815,7 +836,9 @@ itself when that PC is back.
   last change: a steady flow would put it off all along).
 - Local API: `GET /api/chat` (conversations), `GET /api/chat/{peer}?before=&limit=`, `POST /api/chat/{peer}`
   `{text, video?, filePath?, screen?, sticker?, replyToId?}`, `POST /api/chat/{peer}/react` `{id, emoji?}`, `DELETE /api/chat/{peer}/messages/{id}`, `POST /api/chat/{peer}/file/{id}/download`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`
-  (empties it, it stays listed), `DELETE /api/chat/{peer}` (gone from the list). Both act on this PC's copy only;
+  (empties it, it stays listed), `DELETE /api/chat/{peer}` (gone from the list); stickers people made: `GET /api/stickers`
+  (mine), `POST /api/stickers?name=` (the file), `POST /api/stickers/{hash}/keep?name=`, `DELETE /api/stickers/{hash}`,
+  `GET /api/stickers/{hash}` (its file), events `stickers` (my list changed) and `sticker` `{id}` (one fetched). Both act on this PC's copy only;
   mine still waiting for that PC are dropped, never sent. Events: `chat` (a message, either way), `chatState`,
   `chatRead`, `chatCleared`, `chatTyping`, `chatUpdate` (a message's reactions changed), `chatRemoved` (mine that waited, taken back); each carries the unread total.
 - App: Library › Messages (every conversation, newest first; New finds anyone on the network by typing: a short list, online first, Up/Down and Enter) and the conversation docked to

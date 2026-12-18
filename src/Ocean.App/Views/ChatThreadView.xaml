@@ -57,7 +57,7 @@
                         Background="#1B2842" BorderBrush="#1B2842" BorderThickness="1" ToolTip="{Binding FullTime}"
                         ToolTipService.InitialShowDelay="700">
                     <Border.ContextMenu>
-                        <ContextMenu>
+                        <ContextMenu Opened="BubbleMenu_Opened">
                             <!-- the quick reactions in a row on top, as React under the mouse shows them; mine lit (again:
                                  taken back); + for any emoji. Not a menu entry of its own: no highlight across it. -->
                             <MenuItem Focusable="False" StaysOpenOnClick="True" AutomationProperties.Name="React">
@@ -97,6 +97,14 @@
                             <Separator/>
                             <MenuItem Header="Reply" Command="{Binding ReplyCommand}">
                                 <MenuItem.Icon><TextBlock Text="&#xE97A;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <!-- a sticker someone made: one of mine, to send too (or no longer) -->
+                            <MenuItem Header="Add to my stickers" Command="{Binding KeepStickerCommand}" Visibility="{Binding CanKeepSticker, Converter={StaticResource BoolToVis}}"
+                                      ToolTip="Keep this sticker in your sticker picker, to send it yourself">
+                                <MenuItem.Icon><TextBlock Text="&#xE710;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Remove from my stickers" Command="{Binding DropStickerCommand}" Visibility="{Binding CanDropSticker, Converter={StaticResource BoolToVis}}">
+                                <MenuItem.Icon><TextBlock Text="&#xE738;" Style="{StaticResource Icon}"/></MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Copy text" Command="{Binding CopyCommand}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}">
                                 <MenuItem.Icon><TextBlock Text="&#xE8C8;" Style="{StaticResource Icon}"/></MenuItem.Icon>
@@ -514,7 +522,7 @@
                                     <TextBlock DockPanel.Dock="Bottom" Text="{x:Static s:Stickers.Credit}" Style="{StaticResource Dim}" FontSize="10" Margin="12,2,12,8"
                                                TextTrimming="CharacterEllipsis" Visibility="{Binding IsChecked, ElementName=StickersTab, Converter={StaticResource BoolToVis}}"/>
                                     <Grid Height="300">
-                                        <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsChecked, ElementName=StickersTab, Converter={StaticResource BoolToVis}}">
+                                        <ScrollViewer x:Name="StickerScroll" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsChecked, ElementName=StickersTab, Converter={StaticResource BoolToVis}}">
                                             <ItemsControl x:Name="StickerGroups" Margin="8,0,4,4" Focusable="False">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
@@ -524,12 +532,42 @@
                                                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate>
-                                                                        <!-- still until the mouse is on it: two hundred moving at once would be a lot.
-                                                                             64: five to a row, which has 328 (352, less the border, the margins and the scroll bar) -->
-                                                                        <Button Style="{StaticResource BtnGhost}" Width="64" Height="64" Padding="4" Tag="{Binding Id}" ToolTip="{Binding Name}"
-                                                                                AutomationProperties.Name="{Binding Name}" Click="StickerPick_Click">
-                                                                            <c:StickerView Sticker="{Binding Id}" Animate="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                                                                        </Button>
+                                                                        <Grid x:Name="Tile">
+                                                                            <!-- still until the mouse is on it: two hundred moving at once would be a lot.
+                                                                                 64: five to a row, which has 328 (352, less the border, the margins and the scroll bar) -->
+                                                                            <Button Style="{StaticResource BtnGhost}" Width="64" Height="64" Padding="4" Tag="{Binding Id}" ToolTip="{Binding Name}"
+                                                                                    AutomationProperties.Name="{Binding Name}" Click="StickerPick_Click">
+                                                                                <Grid>
+                                                                                    <c:StickerView x:Name="Art" Sticker="{Binding Id}" Animate="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                                                                    <!-- the first of mine: make one from a picture or a GIF -->
+                                                                                    <Grid x:Name="AddArt" Visibility="Collapsed">
+                                                                                        <Rectangle RadiusX="8" RadiusY="8" Stroke="{StaticResource BorderStrong}" StrokeThickness="1.2" StrokeDashArray="3 2.5" Margin="1"/>
+                                                                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                                                            <TextBlock Text="&#xE710;" Style="{StaticResource Icon}" FontSize="16" HorizontalAlignment="Center" Foreground="{StaticResource Accent}"/>
+                                                                                            <TextBlock Text="Add" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                                                                        </StackPanel>
+                                                                                    </Grid>
+                                                                                </Grid>
+                                                                            </Button>
+                                                                            <!-- one of mine, under the mouse: × takes it out of the list (messages still show it) -->
+                                                                            <Button x:Name="Drop" Style="{StaticResource BtnIcon}" Width="20" Height="20" FontSize="8" Content="&#xE711;" Margin="0,1,1,0"
+                                                                                    HorizontalAlignment="Right" VerticalAlignment="Top" Background="{StaticResource Bg3}" Tag="{Binding Id}" Click="StickerDrop_Click"
+                                                                                    ToolTip="Remove from my stickers" AutomationProperties.Name="Remove from my stickers" Visibility="Collapsed"/>
+                                                                        </Grid>
+                                                                        <DataTemplate.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsAdd}" Value="True">
+                                                                                <Setter TargetName="Art" Property="Visibility" Value="Collapsed"/>
+                                                                                <Setter TargetName="AddArt" Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                            <MultiDataTrigger>
+                                                                                <MultiDataTrigger.Conditions>
+                                                                                    <Condition Binding="{Binding DataContext.Mine, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True"/>
+                                                                                    <Condition Binding="{Binding IsMouseOver, ElementName=Tile}" Value="True"/>
+                                                                                    <Condition Binding="{Binding IsAdd}" Value="False"/>
+                                                                                </MultiDataTrigger.Conditions>
+                                                                                <Setter TargetName="Drop" Property="Visibility" Value="Visible"/>
+                                                                            </MultiDataTrigger>
+                                                                        </DataTemplate.Triggers>
                                                                     </DataTemplate>
                                                                 </ItemsControl.ItemTemplate>
                                                             </ItemsControl>

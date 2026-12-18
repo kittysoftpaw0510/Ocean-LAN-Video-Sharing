@@ -132,7 +132,9 @@ public partial class ChatThreadView : UserControl
     private void FillPicker()
     {
         var stickers = ChatPrefs.RecentStickers().Select(Stickers.Find).OfType<Stickers.Sticker>().ToList();
-        _stickers.Show(Stickers.Groups, stickers.Count == 0 ? null : new Stickers.Group("Used lately", stickers), string.Join(" ", stickers.Select(s => s.Id)));
+        // mine first (with the tile that makes one), then the app's; the ones used lately above all
+        _stickers.Show(Stickers.Groups.Prepend(Stickers.MineGroup).ToList(), stickers.Count == 0 ? null : new Stickers.Group("Used lately", stickers),
+            string.Join(" ", stickers.Select(s => s.Id)));
         var emoji = ChatPrefs.RecentEmoji();
         _emoji.Show(EmojiSet.All, emoji.Count == 0 ? null : new EmojiSet.Group("Used lately", emoji), string.Join(" ", emoji));
         StickerGroups.ItemsSource ??= _stickers.Groups;
@@ -174,13 +176,38 @@ public partial class ChatThreadView : UserControl
         Picker.Placement = PlacementMode.Top;
     }
 
-    /// <summary>A sticker goes at once; the picker closes.</summary>
+    /// <summary>A sticker goes at once; the picker closes. ("Add": a sticker made from a picture, then the picker again, showing it.)</summary>
     private void StickerPick_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string id } || _thread is null) return;
         Picker.IsOpen = false;
+        if (id == Stickers.AddTile.Id) { _ = MakeStickerAsync(_thread); return; }
         _thread.SendStickerCommand.Execute(id);
         OnFocusRequested();
+    }
+
+    private async Task MakeStickerAsync(ChatThreadVm thread)
+    {
+        if (!await thread.Chat.MakeStickerAsync() || _thread != thread) return;
+        // the picker again, at the top: the new one is the first of mine
+        FillPicker();
+        StickersTab.IsChecked = true;
+        Picker.IsOpen = true;
+        StickerScroll.ScrollToTop();
+    }
+
+    /// <summary>× on one of mine: no longer in my list (the picker stays).</summary>
+    private void StickerDrop_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string id } || _thread is null) return;
+        e.Handled = true;
+        _ = _thread.Chat.RemoveStickerAsync(id);
+    }
+
+    /// <summary>A message's menu: whether its sticker is one of mine may have changed since it was shown.</summary>
+    private void BubbleMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ChatMessageVm m }) m.RefreshStickerMine();
     }
 
     /// <summary>An emoji goes into the box where the cursor is; the picker stays for more.</summary>

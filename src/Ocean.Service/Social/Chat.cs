@@ -61,6 +61,7 @@ public sealed class Chat : IDisposable
     private readonly PeerClient _client;
     private readonly PeerService _peers;
     private readonly ConfigStore _config;
+    private readonly StickerStore _stickers;
     private readonly EventHub _events;
     private readonly NodeIdentity _me;
     private readonly ILogger<Chat> _log;
@@ -76,9 +77,9 @@ public sealed class Chat : IDisposable
     private readonly Timer _save;
     private readonly Timer _retry;
 
-    public Chat(PeerRegistry registry, PeerClient client, PeerService peers, ConfigStore config, EventHub events, NodeIdentity me, ILogger<Chat> log)
+    public Chat(PeerRegistry registry, PeerClient client, PeerService peers, ConfigStore config, StickerStore stickers, EventHub events, NodeIdentity me, ILogger<Chat> log)
     {
-        _registry = registry; _client = client; _peers = peers; _config = config; _events = events; _me = me; _log = log;
+        _registry = registry; _client = client; _peers = peers; _config = config; _stickers = stickers; _events = events; _me = me; _log = log;
         _dir = Path.Combine(OceanDefaults.DataDir, "chat");
         Directory.CreateDirectory(_dir);
         Load();
@@ -88,6 +89,7 @@ public sealed class Chat : IDisposable
         _registry.Changed += (p, change) =>
         {
             if (change is PeerChange.Added or PeerChange.Online or PeerChange.VersionChanged) _ = DeliverSoonAsync(p.Id);
+            if (change is PeerChange.Online) FetchMissingStickers(p.Id);
             if (change is PeerChange.Added or PeerChange.Updated) Rename(p.Id);
         };
     }
@@ -200,6 +202,8 @@ public sealed class Chat : IDisposable
         var screen = CleanScreen(send.Screen);
         var sticker = CleanSticker(send.Sticker);
         if (send.Sticker is not null && sticker is null) { error = "That isn't a sticker."; return null; }
+        // one someone made: the other PC fetches it from here, so it must be here
+        if (StickerFile.HashOf(sticker) is { } own && !_stickers.Has(own)) { error = "That sticker isn't on this PC any more."; return null; }
         ChatFileDto? file = null;
         string? filePath = null;
         if (text is null) { error = $"A message can be at most {ChatLimits.MaxLength} characters."; return null; }
@@ -354,6 +358,35 @@ public sealed class Chat : IDisposable
 
     // ------------------------------------------------------------------ from other PCs
 
+    /// <summary>
+    /// Stickers people made that this PC's conversation with <paramref name="peerId"/> shows and that aren't here (that
+    /// PC was offline when they were wanted, or they left the cache): fetched now that it is back.
+    /// </summary>
+    private void FetchMissingStickers(string peerId)
+    {
+        List<string> missing;
+        lock (_lock)
+            missing = _convs.TryGetValue(peerId, out var c)
+                ? c.Messages.SelectMany(m => new[] { m.Sticker, m.ReplyTo?.Sticker }).Select(StickerFile.HashOf).OfType<string>()
+                    .Distinct().Where(h => !_stickers.Has(h)).TakeLast(20).ToList()
+                : new();
+        foreach (var hash in missing) _ = _stickers.FetchAsync(hash, new[] { peerId }, again: true);
+    }
+
+    /// <summary>
+    /// The PCs a sticker someone made can be fetched from: those whose conversations show it (in a message of theirs
+    /// first, or quoted), the latest first.
+    /// </summary>
+    public List<string> StickerSources(string id)
+    {
+        lock (_lock)
+            return _convs.Values
+                .Select(c => (c.PeerId, Last: c.Messages.LastOrDefault(m => m.Sticker == id || m.ReplyTo?.Sticker == id), Theirs: c.Messages.Any(m => !m.Mine && m.Sticker == id)))
+                .Where(x => x.Last is not null)
+                .OrderByDescending(x => x.Theirs).ThenByDescending(x => x.Last!.At)
+                .Select(x => x.PeerId).ToList();
+    }
+
     /// <summary>A message from the calling PC. False when refused (too long, too many at once).</summary>
     public bool Receive(string fromId, string fromName, ChatWireDto wire, out string? error)
     {
@@ -387,6 +420,9 @@ public sealed class Chat : IDisposable
         }
         _log.LogInformation("chat: a message from {Name}", name);
         _events.Publish("chat", new ChatEventDto { PeerId = fromId, Name = name, Message = dto, Unread = UnreadTotal() });
+        // a sticker someone made (or quoted): fetched now from the PC that sent it, while it's surely there
+        foreach (var id in new[] { dto.Sticker, dto.ReplyTo?.Sticker })
+            if (StickerFile.HashOf(id) is { } hash && !_stickers.Has(hash)) _ = _stickers.FetchAsync(hash, new[] { fromId });
         return true;
     }
 
@@ -582,8 +618,9 @@ public sealed class Chat : IDisposable
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            // a file, a screen or a sticker goes where only an Ocean that shows them answers (an older one: 404, as without chat)
-            using var req = _client.Build(peer, HttpMethod.Post, HasCard(m) ? "/p/chat/card" : "/p/chat");
+            // a file, a screen or a sticker goes where only an Ocean that shows them answers (an older one: 404, as without
+            // chat); a sticker someone made, where only one that fetches it does
+            using var req = _client.Build(peer, HttpMethod.Post, StickerFile.IsId(m.Sticker) ? "/p/chat/custom" : HasCard(m) ? "/p/chat/card" : "/p/chat");
             req.Content = JsonContent.Create(new ChatWireDto
             {
                 Id = m.Id, Text = m.Text, SentAt = m.SentAt, Video = m.Video, File = m.File, Screen = m.Screen, Sticker = m.Sticker, ReplyTo = m.ReplyTo,

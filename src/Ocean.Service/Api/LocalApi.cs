@@ -213,6 +213,40 @@ public static class LocalApi
                 ? Results.Json(dl.EnqueueChatFile(peerId, chat.NameOf(peerId), messageId, file), Json.Options)
                 : Results.NotFound());
 
+        // ---- stickers people made (Social.StickerStore): mine, and any one a message shows, by its hash ----
+        g.MapGet("/stickers", (Social.StickerStore stickers) => Results.Json(stickers.Mine(), Json.Options));
+        // a sticker the app made from a picture (the file, StickerFile): one of mine now
+        g.MapPost("/stickers", async (HttpContext ctx, string? name, Social.StickerStore stickers) =>
+        {
+            using var buf = new MemoryStream();
+            var chunk = new byte[64 * 1024];
+            int n;
+            while ((n = await ctx.Request.Body.ReadAsync(chunk, ctx.RequestAborted)) > 0)
+            {
+                buf.Write(chunk, 0, n);
+                if (buf.Length > StickerFile.MaxBytes)
+                    return Results.Json(new ErrorDto { Error = "too_big", Message = "That sticker is too big." }, Json.Options, statusCode: 413);
+            }
+            return stickers.Add(buf.ToArray(), name, out var error) is { } added ? Results.Json(added, Json.Options)
+                : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 400);
+        });
+        // one a message showed becomes one of mine (fetched first if it isn't here); with a name: renamed
+        g.MapPost("/stickers/{hash}/keep", async (string hash, string? name, Social.StickerStore stickers, Social.Chat chat) =>
+        {
+            if (!StickerFile.IsHash(hash)) return Results.NotFound();
+            if (!stickers.Has(hash)) await stickers.FetchAsync(hash, chat.StickerSources(StickerFile.IdOf(hash)), again: true);
+            return stickers.Keep(hash, name, out var error) is { } kept ? Results.Json(kept, Json.Options)
+                : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 400);
+        });
+        g.MapDelete("/stickers/{hash}", (string hash, Social.StickerStore stickers) => stickers.Remove(hash) ? Results.NoContent() : Results.NotFound());
+        // a sticker's file: from here, or fetched from a PC whose messages show it (404: nobody has it now)
+        g.MapGet("/stickers/{hash}", async (string hash, Social.StickerStore stickers, Social.Chat chat) =>
+        {
+            if (!StickerFile.IsHash(hash)) return Results.NotFound();
+            if (!stickers.Has(hash)) await stickers.FetchAsync(hash, chat.StickerSources(StickerFile.IdOf(hash)), again: true);
+            return stickers.PathOf(hash) is { } path ? Results.File(path, "application/octet-stream") : Results.NotFound();
+        });
+
         // ---- votes and tags ----
         g.MapPost("/peers/{peerId}/rate/{itemId}", async (string peerId, string itemId, HttpContext ctx, PeerService peers) =>
         {

@@ -68,6 +68,14 @@ public partial class MainViewModel : ObservableObject
     private readonly Dictionary<string, BrowseViewModel> _browse = new();
     private int _peersRefreshPending;
     private bool _initialPeersLoaded;
+    /// <summary>My own stickers were read from the service (once it answers; again after a failed try).</summary>
+    private bool _stickersRead;
+
+    private async Task ReadStickersAsync()
+    {
+        _stickersRead = true;
+        if (!await Services.Stickers.RefreshMineAsync()) _stickersRead = false;
+    }
     private CancellationTokenSource? _eventsCts;
 
     public ApiClient Api { get; private set; }
@@ -177,6 +185,7 @@ public partial class MainViewModel : ObservableObject
         Api = api;
         Thumbs = new ThumbCache(api);
         Services.Avatars.Init(() => Api); // (1.8.0–1.8.1 left this out: no picture was ever fetched, only my own new one shown)
+        Services.Stickers.Init(() => Api);
         SharesVm = new SharesViewModel(this);
         DownloadsVm = new DownloadsViewModel(this);
         SettingsVm = new SettingsViewModel(this);
@@ -261,6 +270,7 @@ public partial class MainViewModel : ObservableObject
     {
         Status = status;
         Services.Avatars.SetMe(status.NodeId, status.Avatar);
+        if (!_stickersRead) _ = ReadStickersAsync();
         SharingPaused = status.SharingPaused;
         MyName = DisplayNames.Of(status.UserName, status.NodeName);
         MyHost = status.NodeName;
@@ -691,6 +701,16 @@ public partial class MainViewModel : ObservableObject
                         AppLog.Info("Screen", $"{p.Label} started sharing their screen with everyone ({screen!.Title})");
                         Toast("Screen shared", $"{p.Label} is sharing their screen with everyone. Click to watch.", "info", () => _ = Screen.WatchAsync(p.Id, screen.SessionId));
                     }
+                    break;
+                }
+                // stickers people made: my list changed; one a message shows is here now
+                case "stickers":
+                    _ = Services.Stickers.RefreshMineAsync();
+                    break;
+                case "sticker":
+                {
+                    using var doc = JsonDocument.Parse(data);
+                    if (doc.RootElement.TryGetProperty("id", out var sid) && sid.GetString() is { } stickerId) Services.Stickers.Here(stickerId);
                     break;
                 }
                 case "chat":

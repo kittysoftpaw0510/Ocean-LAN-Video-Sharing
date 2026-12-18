@@ -267,7 +267,7 @@ public sealed partial class ChatViewModel : ObservableObject
         var card = m.Video is { } v ? (v.AtSeconds is { } at ? $"▶ {Format.Duration(TimeSpan.FromSeconds(at))} in {v.Name}" : $"▶ {v.Name}")
             : m.File is { } f ? $"File: {f.Name}"
             : m.Screen is { } s ? (m.Mine ? "Shared my screen" : "Shares their screen") + (s.Title.Length > 0 ? $": {s.Title}" : "")
-            : m.Sticker is { } st ? "Sticker " + Stickers.EmojiOf(st)
+            : m.Sticker is { } st ? ("Sticker " + Stickers.EmojiOf(st)).TrimEnd()
             : null;
         if (card is not null) text = text.Length > 0 ? $"{card}  ·  {text}" : card;
         return text.Length > 160 ? text[..160].TrimEnd() + "…" : text;
@@ -402,6 +402,39 @@ public sealed partial class ChatViewModel : ObservableObject
         if (ApiClient.IsServiceUnreachable(ex)) { _main.Error(title, ex); return; }
         AppLog.Warn("Chat", title, ex);
         Say(title, ex.Message, "error");
+    }
+
+    // ------------------------------------------------------------------ stickers people made (Services.Stickers)
+
+    /// <summary>A sticker made from a picture or a GIF the user picks, one of mine now. True when one was added.</summary>
+    public async Task<bool> MakeStickerAsync()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Make a sticker from a picture or a GIF", Filter = StickerMaker.Filter, CheckFileExists = true };
+        // (over the window it was asked from: Ocean's, or the Messages window)
+        var owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current?.MainWindow;
+        if (dlg.ShowDialog(owner) != true) return false;
+        var (file, error) = await StickerMaker.MakeAsync(dlg.FileName);
+        if (file is null) { Say("Couldn't make a sticker of it", error ?? "", "error"); return false; }
+        try { return await Stickers.AddAsync(file, System.IO.Path.GetFileNameWithoutExtension(dlg.FileName)) is not null; }
+        catch (Exception ex) { Fail("Couldn't add the sticker", ex); return false; }
+    }
+
+    /// <summary>One a message shows becomes one of mine, to send.</summary>
+    public async Task KeepStickerAsync(string id)
+    {
+        try
+        {
+            await Stickers.KeepAsync(id);
+            Say("Added to your stickers", "It's in the sticker picker, under My stickers.", "info");
+        }
+        catch (Exception ex) { Fail("Couldn't add the sticker", ex); }
+    }
+
+    /// <summary>No longer one of mine (messages still show it).</summary>
+    public async Task RemoveStickerAsync(string id)
+    {
+        try { await Stickers.RemoveAsync(id); }
+        catch (Exception ex) { Fail("Couldn't remove the sticker", ex); }
     }
 
     /// <summary>Ocean's window, forward: what was asked from the Messages window (a video, someone's page) opens there.</summary>
@@ -704,6 +737,8 @@ public sealed partial class ChatThreadVm : ObservableObject
 
     public ChatConversationVm Conversation { get; }
     public string PeerId => Conversation.PeerId;
+    /// <summary>The page all conversations belong to.</summary>
+    public ChatViewModel Chat => _chat;
     public ObservableCollection<ChatMessageVm> Messages { get; } = new();
     public bool Loaded { get; private set; }
 
@@ -1197,6 +1232,14 @@ public sealed partial class ChatMessageVm : ObservableObject
     public bool HasSticker => Sticker is not null;
     /// <summary>This app has the sticker's pictures (an unknown one shows its emoji).</summary>
     public bool StickerKnown => Stickers.Find(Sticker) is not null;
+    /// <summary>A sticker someone made (not the app's): it can become one of mine.</summary>
+    public bool HasCustomSticker => Stickers.IsCustom(Sticker);
+    public bool CanKeepSticker => HasCustomSticker && !Stickers.IsMine(Sticker);
+    public bool CanDropSticker => HasCustomSticker && Stickers.IsMine(Sticker);
+    /// <summary>Whether it is one of mine may have changed (its menu asks as it opens).</summary>
+    public void RefreshStickerMine() { OnPropertyChanged(nameof(CanKeepSticker)); OnPropertyChanged(nameof(CanDropSticker)); }
+    [RelayCommand] private Task KeepSticker() => Sticker is null ? Task.CompletedTask : _chat.KeepStickerAsync(Sticker);
+    [RelayCommand] private Task DropSticker() => Sticker is null ? Task.CompletedTask : _chat.RemoveStickerAsync(Sticker);
     public bool StickerUnknown => HasSticker && !StickerKnown;
     public string StickerEmoji => Sticker is null ? "" : Stickers.EmojiOf(Sticker);
     public string StickerTip => Stickers.Find(Sticker)?.Name ?? "Sticker";
@@ -1231,7 +1274,8 @@ public sealed partial class ChatMessageVm : ObservableObject
         {
             "offline" => "Waiting  ·  goes when they're online",
             "unreachable" => "Waiting  ·  can't reach their PC right now",
-            "old" => "Waiting  ·  their Ocean needs an update for messages",
+            "old" => HasCustomSticker ? "Waiting  ·  their Ocean needs an update to show stickers people made"
+                : "Waiting  ·  their Ocean needs an update for messages",
             "bridge" => "Waiting  ·  they need the latest Ocean to get messages through the PC that connects you",
             _ => "Sending…",
         },

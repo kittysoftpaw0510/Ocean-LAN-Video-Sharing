@@ -175,6 +175,15 @@ public static class PeerApi
             cg.MapPost("", ReceiveChat);
             // a message with a file, a screen or a sticker: here only, so an Ocean without them answers 404 and the sender keeps it
             cg.MapPost("/card", ReceiveChat);
+            // a message with a sticker someone made: here only, so an Ocean that can't fetch one answers 404 and the sender keeps it
+            cg.MapPost("/custom", ReceiveChat);
+            // the file of a sticker someone made, by its hash (Social.StickerStore): to any PC of the group
+            cg.MapGet("/sticker/{hash}", (string hash, HttpContext ctx, Social.StickerStore stickers) =>
+            {
+                if (stickers.PathOf(hash) is not { } path) return Results.NotFound();
+                ctx.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+                return Results.File(path, "application/octet-stream");
+            });
             // a file I offered the calling PC in a message (only that PC, only while the message is kept here)
             cg.MapMethods("/file/{messageId}", new[] { "GET", "HEAD" }, (HttpContext ctx, string messageId, Social.Chat chat, UploadScheduler uploads, UploadBoard board) =>
             {

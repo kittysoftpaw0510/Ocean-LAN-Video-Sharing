@@ -24,7 +24,10 @@ public sealed class ChatMessageDto
     public string? FilePath { get; set; }
     /// <summary>The writer's screen, shared with the other PC (a card: Watch).</summary>
     public ChatScreenDto? Screen { get; set; }
-    /// <summary>One of the app's animated stickers, by id (<see cref="ChatLimits.IsStickerId"/>): both PCs have its pictures.</summary>
+    /// <summary>
+    /// A sticker, by id (<see cref="ChatLimits.IsStickerId"/>): one of the app's (both PCs have its pictures), or one
+    /// someone made (<see cref="StickerFile"/>: the PC without it fetches it from the sender).
+    /// </summary>
     public string? Sticker { get; set; }
     /// <summary>Mine only: <see cref="ChatStates"/>.</summary>
     public string State { get; set; } = "";
@@ -193,9 +196,13 @@ public static class ChatLimits
         return System.Text.Rune.GetUnicodeCategory(first) == System.Globalization.UnicodeCategory.OtherSymbol || emoji.Contains('\uFE0F');
     }
 
-    /// <summary>A sticker's id: its pack and its name there ("noto/1f602", "noto/2764_fe0f").</summary>
+    /// <summary>
+    /// A sticker's id: one of the app's, its pack and its name there ("noto/1f602", "noto/2764_fe0f"), or one someone
+    /// made, <c>c/</c> and its file's hash (<see cref="StickerFile"/>; 66 long: an Ocean before them refuses it).
+    /// </summary>
     public static bool IsStickerId(string? id) =>
-        id is { Length: > 3 and <= 64 } && System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z0-9]{1,16}/[0-9a-f_]{1,40}$");
+        StickerFile.IsId(id)
+        || (id is { Length: > 3 and <= 64 } && System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z0-9]{1,16}/[0-9a-f_]{1,40}$"));
 }
 
 public static class ChatFiles
