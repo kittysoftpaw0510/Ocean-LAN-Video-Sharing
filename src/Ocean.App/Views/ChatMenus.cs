@@ -43,7 +43,7 @@ public static class ChatMenus
     /// <summary>The same list as a menu of its own, under <paramref name="target"/> (a button).</summary>
     public static void Show(FrameworkElement target, ChatViewModel chat, ChatVideoDto video)
     {
-        var menu = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var menu = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, MaxHeight = 460 };
         menu.Items.Add(new MenuItem { Header = "Send in a message to", IsEnabled = false });
         menu.Items.Add(new Separator());
         var people = new MenuItem();
