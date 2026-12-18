@@ -245,7 +245,17 @@ public sealed class ClassicSocketStream : Stream
                                 sent += _socket.Send(item.Data.Array!, item.Data.Offset + sent, item.Data.Count - sent, SocketFlags.None);
                         }
                     }
-                    catch (Exception ex) { error ??= ex; }
+                    catch (Exception ex)
+                    {
+                        if (error is null)
+                        {
+                            error = ex;
+                            // The connection is broken: the next write fails at once (instead of being queued only to
+                            // be dropped), and closing the socket wakes the receiver, so readers hear it too.
+                            Volatile.Write(ref _sendError, ex);
+                            try { _socket.Close(); } catch { }
+                        }
+                    }
                     finally
                     {
                         if (item.Data.Array is { } array) ArrayPool<byte>.Shared.Return(array);
@@ -292,7 +302,7 @@ public sealed class ClassicSocketStream : Stream
     public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default)
     {
         if (buffer.Length == 0) return;
-        if (_sendError is { } failed) throw new IOException("The connection was lost while sending.", failed);
+        if (Volatile.Read(ref _sendError) is { } failed) throw new IOException("The connection was lost while sending.", failed);
         var array = ArrayPool<byte>.Shared.Rent(buffer.Length);
         buffer.CopyTo(array);
         try { await _outbound.Writer.WriteAsync(new Outgoing(new ArraySegment<byte>(array, 0, buffer.Length), null), ct).ConfigureAwait(false); }
@@ -302,7 +312,7 @@ public sealed class ClassicSocketStream : Stream
     /// <summary>Completes once everything written so far has been handed to the network.</summary>
     public override async Task FlushAsync(CancellationToken ct)
     {
-        if (_sendError is { } failed) throw new IOException("The connection was lost while sending.", failed);
+        if (Volatile.Read(ref _sendError) is { } failed) throw new IOException("The connection was lost while sending.", failed);
         var flushed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try { await _outbound.Writer.WriteAsync(new Outgoing(default, flushed), ct).ConfigureAwait(false); }
         catch (ChannelClosedException) { return; } // disposed: the send thread drains what it has
