@@ -186,6 +186,9 @@ public sealed class PeerClient : IDisposable
     /// </summary>
     private async Task<HttpResponseMessage> SendViaAsync(Peer peer, HttpRequestMessage req, string path, HttpCompletionOption option, CancellationToken ct)
     {
+        // A message goes under a name every bridge passes, also one of an Ocean that refuses /p/chat, when the PC
+        // on the far side knows that name (its version comes with its catalog)
+        if (Via.Tunneled(path) is { } tunneled && VersionOf?.Invoke(peer.Id) is { } far && far >= Via.TunnelSince) path = tunneled;
         if (!Via.IsRelayable(path)) throw new HttpRequestException($"{peer.Name} can only be reached through another PC", null, HttpStatusCode.ServiceUnavailable);
         var now = DateTimeOffset.UtcNow;
         var q = path.IndexOf('?');
@@ -219,6 +222,10 @@ public sealed class PeerClient : IDisposable
             bridges.Remove(same);
             bridges.Insert(0, same);
         }
+        // every PC in between refused this kind of request a moment ago (each runs an Ocean that can't pass it on):
+        // said as such, not as "unreachable" (a message then says what would get it through)
+        if (bridges.Count == 0 && peer.LiveBridges().Count > 0 && peer.LiveBridges().All(b => _avoid.ContainsKey((peer.Id, b.Id + "|" + kind))))
+            throw new HttpRequestException($"{peer.Name} can't be reached for this: the PCs in between run an Ocean that can't pass it on", null, HttpStatusCode.BadRequest);
         if (bridges.Count == 0)
             throw new HttpRequestException($"{peer.Name} can't be reached right now: no PC in between is available", null, HttpStatusCode.ServiceUnavailable);
 

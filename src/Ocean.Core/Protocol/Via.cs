@@ -52,6 +52,19 @@ public static class Via
            || path.StartsWith("/p/screen/", StringComparison.Ordinal)
            || path == "/p/chat" || path.StartsWith("/p/chat/", StringComparison.Ordinal);
 
+    /// <summary>The first Ocean that also answers messages as /p/catalog/chat/… (see <see cref="Tunneled"/>).</summary>
+    public static readonly Version TunnelSince = new(1, 9, 6);
+
+    /// <summary>
+    /// The name under which a bridge of any Ocean version passes <paramref name="path"/> on, for a path an older bridge
+    /// refuses: messages (/p/chat/…) go as /p/catalog/chat/…, as every bridge passes what starts like the catalog. Null
+    /// when the path needs no other name. Only for a PC on <see cref="TunnelSince"/> or newer (an older one doesn't
+    /// know the name).
+    /// </summary>
+    public static string? Tunneled(string path)
+        => path == "/p/chat" || path.StartsWith("/p/chat/", StringComparison.Ordinal) || path.StartsWith("/p/chat?", StringComparison.Ordinal)
+            ? "/p/catalog" + path[2..] : null;
+
     /// <summary>Live streams that may be quiet for a long while (screen sharing's picture, sound and board): never cut for being slow.</summary>
     public static bool IsLive(string path) => path.StartsWith("/p/screen/", StringComparison.Ordinal);
 

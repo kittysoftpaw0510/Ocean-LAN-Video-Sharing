@@ -592,11 +592,17 @@ public sealed class Chat : IDisposable
             if (resp.IsSuccessStatusCode) return (true, "");
             // an Ocean without chat (or without cards) answers 404: kept until it is updated (VersionChanged tries again)
             if (resp.StatusCode == HttpStatusCode.NotFound) return (false, "old");
-            // reached through another PC whose Ocean doesn't pass messages on (400, "unsupported"): kept until that PC is
-            // updated (the retry every minute tries again)
+            // reached through other PCs none of which passes messages on (400, "unsupported"), and its Ocean too old for
+            // the name every bridge passes (Via.Tunneled): kept until it or a PC in between is updated (the retry every
+            // minute tries again; a new version comes with its catalog)
             if (peer.Bridged && resp.StatusCode == HttpStatusCode.BadRequest) return (false, "bridge");
             _log.LogInformation("chat: {Peer} refused a message ({Status})", peer.Name, (int)resp.StatusCode);
             return (false, "unreachable");
+        }
+        catch (HttpRequestException ex) when (peer.Bridged && ex.StatusCode == HttpStatusCode.BadRequest)
+        {
+            // (the same, said by our side: every PC in between refused messages a moment ago)
+            return (false, "bridge");
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or PeerUnavailableException)
         {

@@ -729,8 +729,12 @@ itself when that PC is back.
 
 - Peer API, POSTs only (they pass bridges and reverse links): `/p/chat` `{id, text, sentAt, video?}` (`/p/chat/card`
   with `file?` or `screen?`), `/p/chat/seen` `{upTo}`, `/p/chat/typing`. All of `/p/chat` is in `Via.IsRelayable`
-  (a file offered is fetched through the bridge too); through a bridge whose Ocean doesn't pass messages on (400),
-  mine wait with the reason `bridge` until it is updated. The sender is the calling PC (its certificate; through a
+  (a file offered is fetched through the bridge too). Every chat route also answers as `/p/catalog/chat/…`, which a
+  bridge of any Ocean version passes (it starts like the catalog; most bridges are older than 1.9.5 and refuse
+  `/p/chat`): to a PC on 1.9.6 or newer (`Via.TunnelSince`; its version comes with its catalog) a request through a
+  bridge always goes by that name (`Via.Tunneled`, in `PeerClient.SendViaAsync`). To an older PC through bridges that
+  all refuse messages (400, or all of them marked "unsupported" a moment ago), mine wait with the reason `bridge`
+  until it or a bridge is updated (a new version, with the next catalog, tries again at once). The sender is the calling PC (its certificate; through a
   bridge, the origin that signed the request), never the request. The id is the
   writer's: a message delivered twice is kept once. The writer's clock is trusted only up to "now".
 - Delivery (`Chat.DeliverAsync`): one pass per PC at a time, oldest first, stopping at the first that can't go; every
