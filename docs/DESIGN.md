@@ -783,13 +783,23 @@ itself when that PC is back.
   the waiting messages, and only the latest one is sent. Theirs is taken only for a message there, at most as often
   as messages. Six quick ones under the mouse and in the menu, "+" for the whole emoji tab; clicking my pill takes
   mine back.
+- Taking back: one of mine still waiting (`DELETE /api/chat/{peer}/messages/{id}`) is gone from this PC and never
+  sent; refused (409) once it is there, or while it is on its way (`Chat._inFlight`, set when a delivery pass picks it,
+  cleared in the same step that marks it delivered, so one that got there is never taken back). In the app: Don't
+  send under the mouse and in its menu (its words, and its video, go back into the box when that's empty, with what
+  it answered; a screen it shared stops), and on the waiting line under my last one (several: Don't send any).
+- The conversation (`ChatThreadView`): runs of messages by the same writer within 5 minutes sit close (2 px; 10
+  between runs) and are joined at the corners on the writer's side (`ChatMessageVm.Corners`); the time (and mine's
+  tick: one delivered, two seen, a clock waiting) is in the bubble of the last of a run and of any waiting one, beside
+  the words when they fit and under them otherwise (`Controls.MetaPanel`); the others' under the mouse. Why mine wait
+  shows once, under my last. A new day is a pill. Bubbles are at most 560 px wide.
 - Saving: a conversation changed is written a second after its first change since the last write (not after the
   last change: a steady flow would put it off all along).
 - Local API: `GET /api/chat` (conversations), `GET /api/chat/{peer}?before=&limit=`, `POST /api/chat/{peer}`
-  `{text, video?, filePath?, screen?, sticker?, replyToId?}`, `POST /api/chat/{peer}/react` `{id, emoji?}`, `POST /api/chat/{peer}/file/{id}/download`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`
+  `{text, video?, filePath?, screen?, sticker?, replyToId?}`, `POST /api/chat/{peer}/react` `{id, emoji?}`, `DELETE /api/chat/{peer}/messages/{id}`, `POST /api/chat/{peer}/file/{id}/download`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`
   (empties it, it stays listed), `DELETE /api/chat/{peer}` (gone from the list). Both act on this PC's copy only;
   mine still waiting for that PC are dropped, never sent. Events: `chat` (a message, either way), `chatState`,
-  `chatRead`, `chatCleared`, `chatTyping`, `chatUpdate` (a message's reactions changed); each carries the unread total.
+  `chatRead`, `chatCleared`, `chatTyping`, `chatUpdate` (a message's reactions changed), `chatRemoved` (mine that waited, taken back); each carries the unread total.
 - App: Library › Messages (every conversation, newest first; New finds anyone on the network by typing: a short list, online first, Up/Down and Enter) and the conversation docked to
   the right of any page, beside the player too (Message on a node's page or its menu). Unread messages: a blue badge
   on Messages, on the node in the list and on the tray icon. A message while the window is away: Ocean's own notice

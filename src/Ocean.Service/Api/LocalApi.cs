@@ -199,6 +199,11 @@ public static class LocalApi
             return chat.React(peerId, react.Id, react.Emoji, out var error) is { } msg ? Results.Json(msg, Json.Options)
                 : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 400);
         });
+        // a message of mine still waiting for that PC: taken back, never sent (409: it's there, or on its way)
+        g.MapDelete("/chat/{peerId}/messages/{id}", (string peerId, string id, Social.Chat chat) =>
+            chat.Unsend(peerId, id, out var error) ? Results.NoContent()
+            : error is null ? Results.NotFound()
+            : Results.Json(new ErrorDto { Error = "too late", Message = error }, Json.Options, statusCode: 409));
         g.MapPost("/chat/{peerId}/typing", (string peerId, Social.Chat chat) => { _ = chat.TypingAsync(peerId); return Results.NoContent(); });
         g.MapPost("/chat/{peerId}/clear", (string peerId, Social.Chat chat) => chat.Clear(peerId) ? Results.NoContent() : Results.NotFound());
         g.MapDelete("/chat/{peerId}", (string peerId, Social.Chat chat) => chat.Delete(peerId) ? Results.NoContent() : Results.NotFound());

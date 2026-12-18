@@ -697,6 +697,8 @@ public partial class MainViewModel : ObservableObject
                 case "chatState":
                 case "chatRead":
                 case "chatCleared":
+                case "chatUpdate":
+                case "chatRemoved":
                 case "chatTyping":
                     Chat.Handle(type, data);
                     break;

@@ -43,15 +43,19 @@
 
         <DataTemplate x:Key="MessageTemplate" DataType="{x:Type vm:ChatMessageVm}">
             <StackPanel>
-                <!-- a new day -->
-                <TextBlock Text="{Binding DayText}" Style="{StaticResource Dim}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,4"
-                           Visibility="{Binding DayText, Converter={StaticResource NullToVis}}"/>
-                <!-- the message, with its reactions under its corner and, under the mouse, React and Reply over its top -->
-                <Grid x:Name="Line" HorizontalAlignment="Left" Margin="0,8,48,0" Background="Transparent">
+                <!-- a new day: a pill in the middle -->
+                <Border Background="{StaticResource Bg2}" CornerRadius="10" Padding="10,2,10,3" HorizontalAlignment="Center" Margin="0,14,0,4"
+                        Visibility="{Binding DayText, Converter={StaticResource NullToVis}}">
+                    <TextBlock Text="{Binding DayText}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
+                </Border>
+                <!-- the message, with its reactions under its corner and, under the mouse, React and Reply over its top.
+                     A run by the same writer: close together (2), joined at the corners (Corners); between runs, 10. -->
+                <Grid x:Name="Line" HorizontalAlignment="Left" Margin="0,10,56,0" MaxWidth="560" Background="Transparent">
                     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Border x:Name="Bubble" Padding="11,7,11,6" CornerRadius="12,12,12,4"
-                        Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" ToolTip="{Binding FullTime}"
-                        ToolTipService.InitialShowDelay="900">
+                <!-- no border to see (its colour is the bubble's): a quote's message lights it up -->
+                <Border x:Name="Bubble" Padding="10,6,10,6" CornerRadius="{Binding Corners}"
+                        Background="#1B2842" BorderBrush="#1B2842" BorderThickness="1" ToolTip="{Binding FullTime}"
+                        ToolTipService.InitialShowDelay="700">
                     <Border.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="Reply" Command="{Binding ReplyCommand}">
@@ -74,6 +78,10 @@
                             </MenuItem>
                             <MenuItem Header="{Binding VideoTip}" Command="{Binding PlayCommand}" Visibility="{Binding HasVideo, Converter={StaticResource BoolToVis}}">
                                 <MenuItem.Icon><TextBlock Text="&#xE768;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Don't send" Command="{Binding UnsendCommand}" Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVis}}"
+                                      ToolTip="Take it back: it never reaches their PC (its words go back into the box)">
+                                <MenuItem.Icon><TextBlock Text="&#xE711;" Style="{StaticResource Icon}" Foreground="{StaticResource Danger}"/></MenuItem.Icon>
                             </MenuItem>
                         </ContextMenu>
                     </Border.ContextMenu>
@@ -183,8 +191,21 @@
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
-                        <TextBox x:Name="Body" Style="{StaticResource ChatText}" Text="{Binding Text, Mode=OneWay}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}"/>
-                        <TextBlock x:Name="Time" Text="{Binding TimeText}" FontSize="10.5" Foreground="{StaticResource TextDim}" HorizontalAlignment="Right" Margin="12,2,0,0"/>
+                        <!-- the words, and after them the time (mine: its tick): beside them when they fit, else under them -->
+                        <c:MetaPanel>
+                            <TextBox x:Name="Body" Style="{StaticResource ChatText}" Text="{Binding Text, Mode=OneWay}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}"/>
+                            <StackPanel x:Name="Meta" Orientation="Horizontal" Margin="0,1,-2,-2" Visibility="{Binding ShowMeta, Converter={StaticResource BoolToVis}}">
+                                <TextBlock x:Name="Time" Text="{Binding TimeText}" FontSize="10.5" Foreground="{StaticResource TextDim}" VerticalAlignment="Bottom"/>
+                                <!-- mine: one tick delivered, two seen, a clock waiting -->
+                                <Grid x:Name="Ticks" Margin="4,0,0,1" VerticalAlignment="Bottom" Visibility="Collapsed" ToolTip="{Binding StateText}" Background="Transparent">
+                                    <StackPanel x:Name="Checks" Orientation="Horizontal">
+                                        <TextBlock x:Name="TickA" Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="10" Foreground="#8FC9C2"/>
+                                        <TextBlock x:Name="TickB" Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="10" Foreground="#8FC9C2" Margin="-6,0,0,0" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="Clock" Text="&#xE823;" Style="{StaticResource Icon}" FontSize="10" Foreground="{StaticResource Warn}" Visibility="Collapsed"/>
+                                </Grid>
+                            </StackPanel>
+                        </c:MetaPanel>
                     </StackPanel>
                 </Border>
                     <!-- reactions: each one's emoji (the same twice: "❤️ 2"); a click takes mine back, or gives one -->
@@ -212,28 +233,40 @@
                                     ToolTip="React" AutomationProperties.Name="React"/>
                             <Button Style="{StaticResource BtnIcon}" Width="26" Height="26" FontSize="13" Content="&#xE97A;" Command="{Binding ReplyCommand}"
                                     ToolTip="Reply" AutomationProperties.Name="Reply"/>
+                            <!-- mine, waiting: take it back -->
+                            <Button Style="{StaticResource BtnIcon}" Width="26" Height="26" FontSize="11" Content="&#xE711;" Command="{Binding UnsendCommand}"
+                                    Foreground="{StaticResource Danger}" Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="Don't send: it never reaches their PC (its words go back into the box)" AutomationProperties.Name="Don't send"/>
                         </StackPanel>
                     </Border>
                 </Grid>
-                <!-- under mine: Delivered / Seen (the last one), why it waits (any waiting one) -->
-                <StackPanel x:Name="StateLine" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,3,2,0"
-                            Visibility="{Binding ShowState, Converter={StaticResource BoolToVis}}">
-                    <TextBlock x:Name="StateGlyph" Style="{StaticResource Icon}" FontSize="10" Text="&#xE73E;" Foreground="{StaticResource TextDim}" Margin="0,1,5,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="StateText" Text="{Binding StateText}" FontSize="11" Foreground="{StaticResource TextDim}" VerticalAlignment="Center"/>
-                </StackPanel>
+                <!-- under my last one, when it waits: why, and Don't send (more than one waiting: all of them) -->
+                <WrapPanel HorizontalAlignment="Right" Margin="0,3,0,0" Visibility="{Binding ShowState, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Icon}" FontSize="10" Text="&#xE823;" Foreground="{StaticResource Warn}" Margin="0,1,5,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding StateText}" FontSize="11" Foreground="{StaticResource Warn}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button x:Name="UnsendOne" Style="{StaticResource BtnGhost}" Padding="7,1" Margin="6,0,0,0" FontSize="11" Content="Don't send" Command="{Binding UnsendCommand}"
+                            ToolTip="Take it back: it never reaches their PC (its words go back into the box)"/>
+                    <Button x:Name="UnsendAll" Style="{StaticResource BtnGhost}" Padding="7,1" Margin="6,0,0,0" FontSize="11" Visibility="Collapsed"
+                            Command="{Binding DataContext.UnsendAllCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            ToolTip="Take back every message still waiting for their PC: none of them reaches it">
+                        <TextBlock><Run Text="Don't send any ("/><Run Text="{Binding DataContext.WaitingCount, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}"/><Run Text=")"/></TextBlock>
+                    </Button>
+                </WrapPanel>
             </StackPanel>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Mine}" Value="True">
                     <Setter TargetName="Line" Property="HorizontalAlignment" Value="Right"/>
-                    <Setter TargetName="Line" Property="Margin" Value="48,8,0,0"/>
+                    <Setter TargetName="Line" Property="Margin" Value="56,10,0,0"/>
                     <Setter TargetName="Tools" Property="HorizontalAlignment" Value="Left"/>
                     <Setter TargetName="Tools" Property="Margin" Value="-8,-15,0,0"/>
                     <Setter TargetName="Pill" Property="HorizontalAlignment" Value="Left"/>
                     <Setter TargetName="Pill" Property="Margin" Value="10,-9,0,0"/>
-                    <Setter TargetName="Bubble" Property="CornerRadius" Value="12,12,4,12"/>
                     <Setter TargetName="Bubble" Property="Background" Value="#134E4A"/>
-                    <Setter TargetName="Bubble" Property="BorderBrush" Value="#1F6F68"/>
+                    <Setter TargetName="Bubble" Property="BorderBrush" Value="#134E4A"/>
                     <Setter TargetName="Time" Property="Foreground" Value="#8FC9C2"/>
+                    <Setter TargetName="Ticks" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="WatchButton" Property="Visibility" Value="Collapsed"/>
                 </DataTrigger>
                 <MultiDataTrigger>
@@ -249,25 +282,28 @@
                         <Condition Binding="{Binding Grouped}" Value="True"/>
                         <Condition Binding="{Binding Mine}" Value="False"/>
                     </MultiDataTrigger.Conditions>
-                    <Setter TargetName="Line" Property="Margin" Value="0,2,48,0"/>
+                    <Setter TargetName="Line" Property="Margin" Value="0,2,56,0"/>
                 </MultiDataTrigger>
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
                         <Condition Binding="{Binding Grouped}" Value="True"/>
                         <Condition Binding="{Binding Mine}" Value="True"/>
                     </MultiDataTrigger.Conditions>
-                    <Setter TargetName="Line" Property="Margin" Value="48,2,0,0"/>
+                    <Setter TargetName="Line" Property="Margin" Value="56,2,0,0"/>
                 </MultiDataTrigger>
+                <DataTrigger Binding="{Binding DataContext.SeveralWaiting, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                    <Setter TargetName="UnsendOne" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="UnsendAll" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding IsWaiting}" Value="True">
                     <Setter TargetName="Bubble" Property="Opacity" Value="0.75"/>
-                    <Setter TargetName="StateGlyph" Property="Text" Value="&#xE823;"/>
-                    <Setter TargetName="StateGlyph" Property="Foreground" Value="{StaticResource Warn}"/>
-                    <Setter TargetName="StateText" Property="Foreground" Value="{StaticResource Warn}"/>
+                    <Setter TargetName="Checks" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="Clock" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding State}" Value="seen">
-                    <Setter TargetName="StateGlyph" Property="Text" Value="&#xE7B3;"/>
-                    <Setter TargetName="StateGlyph" Property="Foreground" Value="{StaticResource Accent}"/>
-                    <Setter TargetName="StateText" Property="Foreground" Value="{StaticResource Accent}"/>
+                    <Setter TargetName="TickB" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="TickA" Property="Foreground" Value="{StaticResource Accent}"/>
+                    <Setter TargetName="TickB" Property="Foreground" Value="{StaticResource Accent}"/>
                 </DataTrigger>
                 <!-- a sticker stands on its own, no bubble around it (last: over the colours of mine) -->
                 <DataTrigger Binding="{Binding HasSticker}" Value="True">

@@ -180,6 +180,11 @@ public sealed partial class ChatViewModel : ObservableObject
                 // a reaction (mine from the other window, or theirs): on the message, wherever it is in the conversation
                 if (e.Message is { } um && _threads.TryGetValue(e.PeerId, out var ut)) ut.Update(um);
                 break;
+            case "chatRemoved":
+                // mine that waited, taken back (here or from the other window): gone, and the list's counts again
+                if (_threads.TryGetValue(e.PeerId, out var gt) && e.Ids is { } gone) gt.Remove(gone);
+                ScheduleReload();
+                break;
             case "chatTyping":
                 if (_threads.TryGetValue(e.PeerId, out var tt)) tt.ShowTyping();
                 if (_convs.TryGetValue(e.PeerId, out var tc)) tc.ShowTyping();
@@ -387,6 +392,14 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         if (ChatWindowActive && !WindowActive && WindowSays is not null) WindowSays(title, text);
         else _main.Toast(title, text, kind, onClick);
+    }
+
+    /// <summary>Something that went wrong, said where the reader is (the Messages window, or Ocean's notices).</summary>
+    public void Fail(string title, Exception ex)
+    {
+        if (ApiClient.IsServiceUnreachable(ex)) { _main.Error(title, ex); return; }
+        AppLog.Warn("Chat", title, ex);
+        Say(title, ex.Message, "error");
     }
 
     /// <summary>Ocean's window, forward: what was asked from the Messages window (a video, someone's page) opens there.</summary>
@@ -865,6 +878,60 @@ public sealed partial class ChatThreadVm : ObservableObject
 
     public void MarkAllRead() { foreach (var m in Messages) m.Read = true; }
 
+    /// <summary>Messages gone from this PC (mine that waited, taken back).</summary>
+    public void Remove(IEnumerable<string> ids)
+    {
+        var set = ids.ToHashSet(StringComparer.Ordinal);
+        foreach (var m in Messages.Where(x => set.Contains(x.Id)).ToList())
+        {
+            Messages.Remove(m);
+            if (Replying == m) Replying = null;
+        }
+        Regroup();
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    /// <summary>How many of mine wait for their PC; more than one: the line under them can take them all back.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SeveralWaiting))] private int _waitingCount;
+    public bool SeveralWaiting => WaitingCount > 1;
+
+    /// <summary>
+    /// One of mine that still waits: taken back, never sent. Its words (and its video) go back into the box when the
+    /// box is empty, with what it answered, to be changed and sent again. A screen shared by it stops.
+    /// </summary>
+    public async Task UnsendAsync(ChatMessageVm m)
+    {
+        try { await _main.Api.DeleteAsync($"/api/chat/{PeerId}/messages/{m.Id}"); }
+        catch (ApiException ex) when (ex.StatusCode == 404) { /* gone already */ }
+        catch (Exception ex) { _chat.Fail("Couldn't take it back", ex); return; }
+        Remove(new[] { m.Id });
+        if ((m.HasText || m.HasVideo) && m.File is null && m.Screen is null && Draft.Trim().Length == 0 && Attachment is null && FilePath is null)
+        {
+            Draft = m.Text;
+            Attachment = m.Video;
+            if (m.ReplyTo is { } r) Replying = Messages.FirstOrDefault(x => x.Id == r.Id);
+        }
+        if (m.ScreenLive) await _main.Screen.StopAsync();
+        RequestFocus();
+    }
+
+    /// <summary>All of mine that wait: taken back, never sent (one on its way right now goes on).</summary>
+    [RelayCommand]
+    private async Task UnsendAll()
+    {
+        var late = 0;
+        foreach (var m in Messages.Where(x => x.IsWaiting).ToList())
+        {
+            try { await _main.Api.DeleteAsync($"/api/chat/{PeerId}/messages/{m.Id}"); }
+            catch (ApiException ex) when (ex.StatusCode == 404) { }
+            catch (ApiException ex) when (ex.StatusCode == 409) { late++; continue; }
+            catch (Exception ex) { _chat.Fail("Couldn't take them back", ex); break; }
+            Remove(new[] { m.Id });
+            if (m.ScreenLive) await _main.Screen.StopAsync();
+        }
+        if (late > 0) _chat.Fail("Not all taken back", new InvalidOperationException(late == 1 ? "One was on its way to their PC already." : $"{late} were on their way to their PC already."));
+    }
+
     /// <summary>Cleared on this PC: nothing left to show (what is being written stays in the box).</summary>
     public void ClearAll()
     {
@@ -876,7 +943,10 @@ public sealed partial class ChatThreadVm : ObservableObject
 
     public void ShowTyping() { TypingNow = true; _typing.Stop(); _typing.Start(); }
 
-    /// <summary>Day lines, messages run together by the same writer, and where "Delivered / Seen" shows (the last of mine).</summary>
+    /// <summary>
+    /// Day lines; runs of messages by the same writer (within 5 minutes of each other): close together, joined at
+    /// the corners, the time on the last; and the last of mine (where why mine wait shows).
+    /// </summary>
     private void Regroup()
     {
         ChatMessageVm? prev = null;
@@ -887,10 +957,13 @@ public sealed partial class ChatThreadVm : ObservableObject
             var newDay = prev is null || prev.SentAt.ToLocalTime().Date != day;
             m.DayText = newDay ? ChatViewModel.DayTitle(day) : null;
             m.Grouped = !newDay && prev!.Mine == m.Mine && m.SentAt - prev.SentAt < TimeSpan.FromMinutes(5);
+            if (prev is not null) prev.GroupEnds = !m.Grouped;
             if (m.Mine) lastMine = m;
             prev = m;
         }
+        if (prev is not null) prev.GroupEnds = true;
         foreach (var m in Messages) m.IsLastMine = m == lastMine;
+        WaitingCount = Messages.Count(m => m.IsWaiting);
     }
 
     [RelayCommand]
@@ -1011,7 +1084,10 @@ public sealed partial class ChatMessageVm : ObservableObject
     [ObservableProperty] private string? _reason;
     [ObservableProperty] private bool _read;
     [ObservableProperty] private string? _dayText;
-    [ObservableProperty] private bool _grouped;
+    /// <summary>Follows one by the same writer, close in time: close to it, joined at the corners.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Corners))] private bool _grouped;
+    /// <summary>The last of a run by the same writer: its time shows (the others' under the mouse).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Corners), nameof(ShowMeta))] private bool _groupEnds = true;
     [ObservableProperty] private bool _isLastMine;
     [ObservableProperty] private BitmapImage? _thumb;
 
@@ -1091,6 +1167,9 @@ public sealed partial class ChatMessageVm : ObservableObject
         await SetReactionAsync(emoji == MyReaction ? null : emoji);
     }
 
+    /// <summary>Mine, still waiting: taken back, never sent.</summary>
+    [RelayCommand] private Task Unsend() => IsWaiting ? _chat.Thread(PeerId).UnsendAsync(this) : Task.CompletedTask;
+
     [RelayCommand] private Task TakeBackReaction() => MyReaction is null ? Task.CompletedTask : SetReactionAsync(null);
 
     private async Task SetReactionAsync(string? emoji)
@@ -1117,8 +1196,28 @@ public sealed partial class ChatMessageVm : ObservableObject
     public string TimeText => SentAt.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
     public string FullTime => SentAt.ToLocalTime().ToString("f", CultureInfo.CurrentCulture);
     public bool IsWaiting => Mine && State == ChatStates.Waiting;
-    /// <summary>Under my last message: Delivered / Seen; under every waiting one: why it waits.</summary>
-    public bool ShowState => Mine && (IsWaiting || IsLastMine);
+    /// <summary>
+    /// Under my last message, when it waits: why (mine go oldest first, so the waiting ones are the last of mine;
+    /// one passed over, a card an old Ocean can't take, says why under the mouse on its clock).
+    /// </summary>
+    public bool ShowState => IsWaiting && IsLastMine;
+    /// <summary>The time in the bubble (with mine's tick): on the last of a run, and on any of mine that waits.</summary>
+    public bool ShowMeta => GroupEnds || IsWaiting;
+
+    /// <summary>
+    /// The bubble's corners: round, but where it joins the one before or after it by the same writer, small on the
+    /// writer's side (mine on the right).
+    /// </summary>
+    public CornerRadius Corners
+    {
+        get
+        {
+            const double big = 15, small = 4;
+            var top = Grouped ? small : big;
+            var bottom = GroupEnds ? big : small;
+            return Mine ? new CornerRadius(big, top, bottom, big) : new CornerRadius(top, big, big, bottom);
+        }
+    }
     public string StateText => State switch
     {
         ChatStates.Waiting => Reason switch
@@ -1133,7 +1232,7 @@ public sealed partial class ChatMessageVm : ObservableObject
         _ => "",
     };
 
-    partial void OnStateChanged(string value) { OnPropertyChanged(nameof(StateText)); OnPropertyChanged(nameof(IsWaiting)); OnPropertyChanged(nameof(ShowState)); }
+    partial void OnStateChanged(string value) { OnPropertyChanged(nameof(StateText)); OnPropertyChanged(nameof(IsWaiting)); OnPropertyChanged(nameof(ShowState)); OnPropertyChanged(nameof(ShowMeta)); }
     partial void OnReasonChanged(string? value) => OnPropertyChanged(nameof(StateText));
     partial void OnIsLastMineChanged(bool value) => OnPropertyChanged(nameof(ShowState));
 

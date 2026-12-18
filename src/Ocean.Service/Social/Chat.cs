@@ -69,6 +69,8 @@ public sealed class Chat : IDisposable
     private readonly Dictionary<string, Conversation> _convs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _dirty = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _sending = new(StringComparer.Ordinal);
+    /// <summary>Per PC, the message of mine on its way there right now (under the lock): too late to take back.</summary>
+    private readonly Dictionary<string, string> _inFlight = new(StringComparer.Ordinal);
     /// <summary>Per sender, when its last messages arrived (a burst limit).</summary>
     private readonly Dictionary<string, Queue<DateTimeOffset>> _arrivals = new(StringComparer.Ordinal);
     private readonly Timer _save;
@@ -303,6 +305,26 @@ public sealed class Chat : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Takes back a message of mine that still waits for the other PC: gone from this PC, never sent. Refused once it
+    /// is there, or while it is on its way (it may be there already).
+    /// </summary>
+    public bool Unsend(string peerId, string id, out string? error)
+    {
+        lock (_lock)
+        {
+            if (!_convs.TryGetValue(peerId, out var c) || c.Messages.FirstOrDefault(m => m.Id == id) is not { } m) { error = null; return false; }
+            if (!m.Mine || m.State != ChatStates.Waiting) { error = "It has reached their PC already."; return false; }
+            if (_inFlight.TryGetValue(peerId, out var going) && going == id) { error = "It is on its way to their PC right now."; return false; }
+            c.Messages.Remove(m);
+            Dirty(peerId);
+        }
+        _log.LogInformation("chat: a waiting message taken back");
+        _events.Publish("chatRemoved", new ChatEventDto { PeerId = peerId, Ids = new() { id }, Unread = UnreadTotal() });
+        error = null;
+        return true;
+    }
+
     /// <summary>Forgets a conversation on this PC (the other PC keeps its copy).</summary>
     public bool Delete(string peerId)
     {
@@ -475,11 +497,34 @@ public sealed class Chat : IDisposable
             while (true)
             {
                 Message? next;
-                lock (_lock) next = _convs.TryGetValue(peerId, out var c) ? c.Messages.FirstOrDefault(m => m.Mine && m.State == ChatStates.Waiting && !passed.Contains(m.Id)) : null;
+                lock (_lock)
+                {
+                    next = _convs.TryGetValue(peerId, out var c) ? c.Messages.FirstOrDefault(m => m.Mine && m.State == ChatStates.Waiting && !passed.Contains(m.Id)) : null;
+                    // on its way from now: it can't be taken back (Unsend) until it's known whether it got there
+                    if (next is not null) _inFlight[peerId] = next.Id;
+                }
                 // the messages have gone (or wait for an update): then the reactions, to what is there by now
                 if (next is null) { allSent = await ReactAllAsync(peerId, passed); return; }
-                var (ok, reason) = await PostAsync(peerId, next);
-                if (ok) { SetState(peerId, next, ChatStates.Delivered, null); continue; }
+                (bool Ok, string Reason) sent = (false, "unreachable");
+                var nowDelivered = false;
+                try { sent = await PostAsync(peerId, next); }
+                finally
+                {
+                    // there: delivered in the same step as it stops being on its way, so it's never taken back once there
+                    lock (_lock)
+                    {
+                        _inFlight.Remove(peerId);
+                        // (a receipt may have beaten the answer: then it's seen already)
+                        nowDelivered = sent.Ok && next.State == ChatStates.Waiting;
+                        if (nowDelivered) { next.State = ChatStates.Delivered; next.Reason = null; Dirty(peerId); }
+                    }
+                }
+                var (ok, reason) = sent;
+                if (ok)
+                {
+                    if (nowDelivered) _events.Publish("chatState", new ChatEventDto { PeerId = peerId, Ids = new() { next.Id }, State = ChatStates.Delivered });
+                    continue;
+                }
                 if (reason == "old" && HasCard(next)) { passed.Add(next.Id); SetState(peerId, next, ChatStates.Waiting, reason); continue; }
                 // what waits behind it waits for the same reason
                 List<Message> all;
