@@ -176,6 +176,10 @@ public sealed partial class ChatViewModel : ObservableObject
                 Unread = e.Unread;
                 ApplyToPeers();
                 break;
+            case "chatUpdate":
+                // a reaction (mine from the other window, or theirs): on the message, wherever it is in the conversation
+                if (e.Message is { } um && _threads.TryGetValue(e.PeerId, out var ut)) ut.Update(um);
+                break;
             case "chatTyping":
                 if (_threads.TryGetValue(e.PeerId, out var tt)) tt.ShowTyping();
                 if (_convs.TryGetValue(e.PeerId, out var tc)) tc.ShowTyping();
@@ -314,6 +318,9 @@ public sealed partial class ChatViewModel : ObservableObject
     }
 
     private static string ShortId(string id) => id.Length > 8 ? id[..8] : id;
+
+    /// <summary>How the other person of a conversation is called.</summary>
+    public string LabelOf(string peerId) => Conv(peerId).Label;
 
     public ChatThreadVm Thread(string peerId)
     {
@@ -665,6 +672,9 @@ public sealed partial class ChatThreadVm : ObservableObject
     [ObservableProperty] private bool _typingNow;
     [ObservableProperty] private bool _hasMore;
     [ObservableProperty] private bool _loading;
+    /// <summary>The message the next one answers (Reply on it; null: none).</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsReplying), nameof(ReplyingTitle), nameof(ReplyingText), nameof(ReplyingSticker))]
+    private ChatMessageVm? _replying;
 
     /// <summary>The view puts the cursor in the box.</summary>
     public event Action? FocusRequested;
@@ -686,6 +696,10 @@ public sealed partial class ChatThreadVm : ObservableObject
 
     public string StatusText => TypingNow ? "typing…" : Conversation.Online ? "Online" : "Offline  ·  messages wait on this PC until they're back";
     public string Placeholder => $"Message {Conversation.Label}";
+    public bool IsReplying => Replying is not null;
+    public string ReplyingTitle => Replying is null ? "" : Replying.Mine ? "Replying to yourself" : $"Replying to {Conversation.Label}";
+    public string ReplyingText => Replying?.QuoteLine ?? "";
+    public string? ReplyingSticker => Replying?.Sticker;
     public string MuteMenu => Conversation.Muted ? "Unmute notifications" : "Mute notifications";
     public string AttachmentText => Attachment is { } v ? (v.AtSeconds is { } at ? $"{v.Name}  ·  from {Format.Duration(TimeSpan.FromSeconds(at))}" : v.Name)
         : FilePath is { } p ? Path.GetFileName(p) + (FileSize(p) is { } size ? "  ·  " + Format.Bytes(size) : "")
@@ -785,6 +799,33 @@ public sealed partial class ChatThreadVm : ObservableObject
         ScrolledToEnd?.Invoke(dto.Mine);
     }
 
+    /// <summary>A message changed (a reaction): wherever it is among those loaded.</summary>
+    public void Update(ChatMessageDto dto)
+    {
+        foreach (var m in Messages) if (m.Id == dto.Id) { m.Apply(dto); return; }
+    }
+
+    /// <summary>Reply on a message: the next one answers it, and the cursor goes to the box.</summary>
+    public void StartReply(ChatMessageVm m)
+    {
+        Replying = m;
+        RequestFocus();
+    }
+
+    [RelayCommand] private void CancelReply() => Replying = null;
+
+    /// <summary>A message by its id, loading earlier ones until it comes (a reply's quote was clicked); null: not here any more.</summary>
+    public async Task<ChatMessageVm?> FindAsync(string id)
+    {
+        for (var pages = 0; pages < 25; pages++)
+        {
+            if (Messages.FirstOrDefault(m => m.Id == id) is { } found) return found;
+            if (!HasMore || Loading) return null;
+            await LoadOlderCommand.ExecuteAsync(null);
+        }
+        return null;
+    }
+
     public void ApplyState(List<string> ids, string state, string? reason)
     {
         var set = ids.ToHashSet(StringComparer.Ordinal);
@@ -797,6 +838,7 @@ public sealed partial class ChatThreadVm : ObservableObject
     /// <summary>Cleared on this PC: nothing left to show (what is being written stays in the box).</summary>
     public void ClearAll()
     {
+        Replying = null;
         Messages.Clear();
         HasMore = false;
         OnPropertyChanged(nameof(IsEmpty));
@@ -833,10 +875,11 @@ public sealed partial class ChatThreadVm : ObservableObject
             _main.Toast("Message too long", $"A message can be at most {ChatLimits.MaxLength:N0} characters; this one has {text.Length:N0}.", "warn");
             return;
         }
-        Draft = ""; Attachment = null; FilePath = null;
+        var replying = Replying;
+        Draft = ""; Attachment = null; FilePath = null; Replying = null;
         try
         {
-            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Text = text, Video = video, FilePath = file });
+            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Text = text, Video = video, FilePath = file, ReplyToId = replying?.Id });
             if (m is not null) Upsert(m);
         }
         catch (Exception ex)
@@ -844,6 +887,7 @@ public sealed partial class ChatThreadVm : ObservableObject
             // nothing is lost: what was written goes back in the box
             if (Draft.Length == 0) Draft = text;
             if (!HasAttachment) { Attachment = video; FilePath = file; }
+            Replying ??= replying;
             _main.Error("Couldn't send the message", ex);
         }
     }
@@ -854,12 +898,14 @@ public sealed partial class ChatThreadVm : ObservableObject
     {
         if (Stickers.Find(id) is not { } sticker) return;
         ChatPrefs.UsedSticker(sticker.Id);
+        var replying = Replying;
+        Replying = null;
         try
         {
-            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Sticker = sticker.Id });
+            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Sticker = sticker.Id, ReplyToId = replying?.Id });
             if (m is not null) Upsert(m);
         }
-        catch (Exception ex) { _main.Error("Couldn't send the sticker", ex); }
+        catch (Exception ex) { Replying ??= replying; _main.Error("Couldn't send the sticker", ex); }
     }
 
     /// <summary>A file of this PC into the box (picked, or dropped on the conversation): it goes with the next message.</summary>
@@ -888,7 +934,9 @@ public sealed partial class ChatThreadVm : ObservableObject
         {
             var card = await _main.Screen.ShareInChatAsync(PeerId, Conversation.Label, Conversation.Online);
             if (card is null) return;
-            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Screen = card });
+            var replying = Replying;
+            Replying = null;
+            var m = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}", new ChatSendDto { Screen = card, ReplyToId = replying?.Id });
             if (m is not null) Upsert(m);
         }
         catch (Exception ex) { _main.Error("Couldn't send the message", ex); }
@@ -941,13 +989,91 @@ public sealed partial class ChatMessageVm : ObservableObject
     {
         _main = main; _chat = chat;
         Id = dto.Id; PeerId = dto.PeerId; Mine = dto.Mine; Text = dto.Text; SentAt = dto.SentAt; Video = dto.Video;
-        File = dto.File; FilePath = dto.FilePath; Screen = dto.Screen; Sticker = dto.Sticker;
+        File = dto.File; FilePath = dto.FilePath; Screen = dto.Screen; Sticker = dto.Sticker; ReplyTo = dto.ReplyTo;
         _state = dto.State; _reason = dto.Reason; _read = dto.Read;
+        _myReaction = dto.MyReaction; _theirReaction = dto.TheirReaction;
         if (Video is not null) _ = LoadThumbAsync();
         if (File is not null && !Mine) RefreshFile();
     }
 
-    public void Apply(ChatMessageDto dto) { State = dto.State; Reason = dto.Reason; Read = dto.Read; }
+    public void Apply(ChatMessageDto dto)
+    {
+        State = dto.State; Reason = dto.Reason; Read = dto.Read;
+        MyReaction = dto.MyReaction; TheirReaction = dto.TheirReaction;
+    }
+
+    // ------------------------------------------------------------------ replies
+
+    /// <summary>The message this one answers, as quoted when it was written.</summary>
+    public ChatReplyDto? ReplyTo { get; }
+    public bool HasReply => ReplyTo is not null;
+    public string ReplyWho => ReplyTo is null ? "" : ReplyTo.Mine ? "You" : _chat.LabelOf(PeerId);
+    public string ReplyText => ReplyTo?.Text ?? "";
+    public string? ReplySticker => ReplyTo?.Sticker;
+    public bool ReplyHasSticker => Stickers.Find(ReplyTo?.Sticker) is not null;
+    /// <summary>Lit a moment: the message a clicked quote answers.</summary>
+    [ObservableProperty] private bool _flash;
+
+    /// <summary>A line of it, as a reply quotes it: its words, else what it carries.</summary>
+    public string QuoteLine
+    {
+        get
+        {
+            var t = Text.ReplaceLineEndings(" ").Trim();
+            if (t.Length > 0) return t;
+            return Video is { } v ? "Video: " + v.Name
+                : File is { } f ? "File: " + f.Name
+                : Screen is { } s ? "Screen" + (s.Title.Length > 0 ? ": " + s.Title : "")
+                : Sticker is not null ? "Sticker" : "";
+        }
+    }
+
+    [RelayCommand] private void Reply() => _chat.Thread(PeerId).StartReply(this);
+
+    // ------------------------------------------------------------------ reactions (one each: mine and theirs)
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasReactions), nameof(ReactionsText), nameof(ReactionTip))] private string? _myReaction;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasReactions), nameof(ReactionsText), nameof(ReactionTip))] private string? _theirReaction;
+
+    /// <summary>The quick ones, under a message's React.</summary>
+    public static IReadOnlyList<string> QuickReactions { get; } = new[] { "👍", "❤️", "😂", "😮", "😢", "🙏" };
+
+    public bool HasReactions => MyReaction is not null || TheirReaction is not null;
+    /// <summary>"❤️ 2" when both gave the same, else each one's.</summary>
+    public string ReactionsText =>
+        MyReaction is { } a && TheirReaction is { } b ? (a == b ? $"{a} 2" : $"{b} {a}") : MyReaction ?? TheirReaction ?? "";
+    public string ReactionTip
+    {
+        get
+        {
+            var lines = new List<string>();
+            if (TheirReaction is { } t) lines.Add($"{_chat.LabelOf(PeerId)}: {t}");
+            if (MyReaction is { } m) lines.Add($"You: {m}  (click to take it back)");
+            return string.Join("\n", lines);
+        }
+    }
+
+    /// <summary>My reaction: this emoji, or (the one I gave already) none.</summary>
+    [RelayCommand]
+    private async Task React(string? emoji)
+    {
+        if (emoji is null) return;
+        await SetReactionAsync(emoji == MyReaction ? null : emoji);
+    }
+
+    [RelayCommand] private Task TakeBackReaction() => MyReaction is null ? Task.CompletedTask : SetReactionAsync(null);
+
+    private async Task SetReactionAsync(string? emoji)
+    {
+        var before = MyReaction;
+        MyReaction = emoji; // (at once; the answer, or the event, says the same)
+        try
+        {
+            var dto = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}/react", new ChatReactSendDto { Id = Id, Emoji = emoji });
+            if (dto is not null) Apply(dto);
+        }
+        catch (Exception ex) { MyReaction = before; _main.Error("Couldn't react", ex); }
+    }
 
     public bool HasText => Text.Length > 0;
     /// <summary>Only an emoji or three, nothing with them: shown big.</summary>

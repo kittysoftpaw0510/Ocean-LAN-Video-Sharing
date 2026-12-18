@@ -220,6 +220,14 @@ public static class PeerApi
             return Results.NoContent();
         });
         g.MapPost("/chat/typing", (HttpContext ctx, Social.Chat chat) => { chat.Typing(PeerContext.Get(ctx).ClientId); return Results.NoContent(); });
+        // a reaction of the calling PC's (an Ocean without reactions answers 404: the sender keeps it until it is updated)
+        g.MapPost("/chat/react", async (HttpContext ctx, Social.Chat chat) =>
+        {
+            var react = await ctx.Request.ReadFromJsonAsync<ChatReactDto>(Json.Options, ctx.RequestAborted);
+            if (react is null || react.Id.Length is 0 or > 64) return Results.BadRequest();
+            return chat.ReceiveReaction(PeerContext.Get(ctx).ClientId, react) ? Results.NoContent()
+                : Results.Json(new ErrorDto { Error = "refused", Message = "too many at once" }, Json.Options, statusCode: 429);
+        });
 
         // ---- notes (see Social.Notes): read, write, vote, under the video's own access rule ----
         // The writer is the calling PC (its node id and name come from its certificate and announcements). Writes are

@@ -15,7 +15,9 @@ namespace Ocean.Service.Social;
 /// else. A message is written here first (so it shows at once and survives a restart), then delivered with
 /// <c>POST /p/chat</c>; while the other PC is offline, unreachable or runs an Ocean without chat, it waits and goes
 /// when that changes (the PC comes back or is updated, or a retry every minute). Read receipts (<c>/p/chat/seen</c>)
-/// and "typing…" (<c>/p/chat/typing</c>) travel the same way; read receipts only while the setting is on.
+/// and "typing…" (<c>/p/chat/typing</c>) travel the same way; read receipts only while the setting is on. A reply
+/// carries a quote of the message it answers; a reaction (one emoji per person and message) goes with
+/// <c>/p/chat/react</c> after the messages before it, and waits as they do.
 /// </summary>
 public sealed class Chat : IDisposable
 {
@@ -36,6 +38,12 @@ public sealed class Chat : IDisposable
         public string State { get; set; } = "";
         public string? Reason { get; set; }
         public bool Read { get; set; }
+        /// <summary>The message it answers, quoted (Mine: from this PC's side).</summary>
+        public ChatReplyDto? ReplyTo { get; set; }
+        public string? MyReaction { get; set; }
+        public string? TheirReaction { get; set; }
+        /// <summary>My reaction (or taking it back) hasn't reached the other PC yet.</summary>
+        public bool ReactionPending { get; set; }
     }
 
     private sealed class Conversation
@@ -72,7 +80,7 @@ public sealed class Chat : IDisposable
         _dir = Path.Combine(OceanDefaults.DataDir, "chat");
         Directory.CreateDirectory(_dir);
         Load();
-        _save = new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
+        _save = new Timer(_ => Flush(), null, _dirty.Count > 0 ? 1000 : Timeout.Infinite, Timeout.Infinite);
         // what couldn't go (no answer, a refusal) is tried again now and then; a PC coming back is not waited for
         _retry = new Timer(_ => RetryAll(), null, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1));
         _registry.Changed += (p, change) =>
@@ -156,6 +164,31 @@ public sealed class Chat : IDisposable
 
     private static string? CleanSticker(string? id) => ChatLimits.IsStickerId(id) ? id : null;
 
+    /// <summary>A quote from another PC: <paramref name="theirs"/> turns its "the sender's own" into this PC's "mine".</summary>
+    private static ChatReplyDto? CleanReply(ChatReplyDto? r, bool theirs)
+    {
+        if (r is null || r.Id.Length is 0 or > 64) return null;
+        var text = (Clean(r.Text) ?? "").ReplaceLineEndings(" ");
+        return new ChatReplyDto
+        {
+            Id = r.Id, Mine = theirs ? !r.Mine : r.Mine, Sticker = CleanSticker(r.Sticker),
+            Text = text.Length > ChatLimits.ReplyTextLength ? text[..ChatLimits.ReplyTextLength].TrimEnd() + "…" : text,
+        };
+    }
+
+    /// <summary>A message, quoted by a reply: whose, and a line of it (its words, else what it carries).</summary>
+    private static ChatReplyDto Quote(Message m)
+    {
+        var text = m.Text.ReplaceLineEndings(" ").Trim();
+        if (text.Length == 0)
+            text = m.Video is { } v ? "Video: " + v.Name
+                : m.File is { } f ? "File: " + f.Name
+                : m.Screen is { } sc ? "Screen" + (sc.Title.Length > 0 ? ": " + sc.Title : "")
+                : m.Sticker is not null ? "Sticker" : "";
+        if (text.Length > ChatLimits.ReplyTextLength) text = text[..ChatLimits.ReplyTextLength].TrimEnd() + "…";
+        return new ChatReplyDto { Id = m.Id, Mine = m.Mine, Text = text, Sticker = m.Sticker };
+    }
+
     /// <summary>I write to <paramref name="peerId"/>: kept here, shown at once, delivered now or when that PC can take it.</summary>
     public ChatMessageDto? Send(string peerId, ChatSendDto send, out string? error)
     {
@@ -194,16 +227,42 @@ public sealed class Chat : IDisposable
         lock (_lock)
         {
             var c = Get(peerId);
+            // (a reply to a message no longer here goes as a message alone)
+            var answered = send.ReplyToId is { Length: > 0 } rid ? c.Messages.FirstOrDefault(x => x.Id == rid) : null;
             var m = new Message
             {
                 Id = Guid.NewGuid().ToString("N")[..16], Mine = true, Text = text, SentAt = now, At = now, Video = video,
-                File = file, FilePath = filePath, Screen = screen, Sticker = sticker,
+                File = file, FilePath = filePath, Screen = screen, Sticker = sticker, ReplyTo = answered is null ? null : Quote(answered),
                 State = ChatStates.Waiting, Reason = _registry.TryGetOnline(peerId, out _) ? null : "offline",
             };
             Add(c, m);
             dto = Dto(c, m); name = c.Name;
         }
         _events.Publish("chat", new ChatEventDto { PeerId = peerId, Name = name, Message = dto, Unread = UnreadTotal() });
+        _ = DeliverAsync(peerId);
+        return dto;
+    }
+
+    /// <summary>
+    /// My reaction to a message of the conversation (either one's): <paramref name="emoji"/>, or null to take mine back.
+    /// Shown at once, sent after the messages before it (waits as they do).
+    /// </summary>
+    public ChatMessageDto? React(string peerId, string messageId, string? emoji, out string? error)
+    {
+        error = null;
+        if (emoji is { Length: 0 }) emoji = null;
+        if (emoji is not null && !ChatLimits.IsReaction(emoji)) { error = "A reaction is one emoji."; return null; }
+        ChatMessageDto dto;
+        lock (_lock)
+        {
+            if (!_convs.TryGetValue(peerId, out var c) || c.Messages.FirstOrDefault(m => m.Id == messageId) is not { } m) { error = "That message isn't here any more."; return null; }
+            if (m.MyReaction == emoji) return Dto(c, m);
+            m.MyReaction = emoji;
+            m.ReactionPending = true;
+            Dirty(peerId);
+            dto = Dto(c, m);
+        }
+        _events.Publish("chatUpdate", new ChatEventDto { PeerId = peerId, Message = dto, Unread = UnreadTotal() });
         _ = DeliverAsync(peerId);
         return dto;
     }
@@ -296,12 +355,38 @@ public sealed class Chat : IDisposable
             if (times.Count >= ChatLimits.Burst) { error = "too many messages at once"; return false; }
             times.Enqueue(now);
             // their clock may be off: never in the future here
-            var m = new Message { Id = wire.Id, Text = text, SentAt = wire.SentAt > now ? now : wire.SentAt, At = now, Video = video, File = file, Screen = screen, Sticker = sticker };
+            var m = new Message
+            {
+                Id = wire.Id, Text = text, SentAt = wire.SentAt > now ? now : wire.SentAt, At = now, Video = video, File = file, Screen = screen, Sticker = sticker,
+                ReplyTo = CleanReply(wire.ReplyTo, theirs: true),
+            };
             Add(c, m);
             dto = Dto(c, m); name = c.Name;
         }
         _log.LogInformation("chat: a message from {Name}", name);
         _events.Publish("chat", new ChatEventDto { PeerId = fromId, Name = name, Message = dto, Unread = UnreadTotal() });
+        return true;
+    }
+
+    /// <summary>The calling PC's reaction to a message of our conversation (or taking it back). False when refused (too many at once).</summary>
+    public bool ReceiveReaction(string fromId, ChatReactDto react)
+    {
+        var emoji = ChatLimits.IsReaction(react.Emoji) ? react.Emoji : null;
+        var now = DateTimeOffset.UtcNow;
+        ChatMessageDto dto;
+        lock (_lock)
+        {
+            if (!_convs.TryGetValue(fromId, out var c) || c.Messages.FirstOrDefault(m => m.Id == react.Id) is not { } m) return true; // (cleared here: nothing to show it on)
+            if (m.TheirReaction == emoji) return true;
+            if (!_arrivals.TryGetValue(fromId, out var times)) _arrivals[fromId] = times = new Queue<DateTimeOffset>();
+            while (times.Count > 0 && now - times.Peek() > TimeSpan.FromSeconds(ChatLimits.BurstSeconds)) times.Dequeue();
+            if (times.Count >= ChatLimits.Burst) return false;
+            times.Enqueue(now);
+            m.TheirReaction = emoji;
+            Dirty(fromId);
+            dto = Dto(c, m);
+        }
+        _events.Publish("chatUpdate", new ChatEventDto { PeerId = fromId, Message = dto, Unread = UnreadTotal() });
         return true;
     }
 
@@ -371,7 +456,7 @@ public sealed class Chat : IDisposable
     private void RetryAll()
     {
         List<string> waiting;
-        lock (_lock) waiting = _convs.Values.Where(c => c.Messages.Any(m => m.Mine && m.State == ChatStates.Waiting)).Select(c => c.PeerId).ToList();
+        lock (_lock) waiting = _convs.Values.Where(c => c.Messages.Any(m => (m.Mine && m.State == ChatStates.Waiting) || m.ReactionPending)).Select(c => c.PeerId).ToList();
         foreach (var id in waiting) if (_registry.TryGetOnline(id, out _)) _ = DeliverAsync(id);
     }
 
@@ -383,6 +468,7 @@ public sealed class Chat : IDisposable
     {
         var gate = _sending.GetOrAdd(peerId, _ => new SemaphoreSlim(1, 1));
         if (!await gate.WaitAsync(0)) return; // already at it: what was added meanwhile goes in the same pass
+        var allSent = false;
         try
         {
             var passed = new HashSet<string>(StringComparer.Ordinal);
@@ -390,7 +476,8 @@ public sealed class Chat : IDisposable
             {
                 Message? next;
                 lock (_lock) next = _convs.TryGetValue(peerId, out var c) ? c.Messages.FirstOrDefault(m => m.Mine && m.State == ChatStates.Waiting && !passed.Contains(m.Id)) : null;
-                if (next is null) return;
+                // the messages have gone (or wait for an update): then the reactions, to what is there by now
+                if (next is null) { allSent = await ReactAllAsync(peerId, passed); return; }
                 var (ok, reason) = await PostAsync(peerId, next);
                 if (ok) { SetState(peerId, next, ChatStates.Delivered, null); continue; }
                 if (reason == "old" && HasCard(next)) { passed.Add(next.Id); SetState(peerId, next, ChatStates.Waiting, reason); continue; }
@@ -401,7 +488,47 @@ public sealed class Chat : IDisposable
                 return;
             }
         }
-        finally { gate.Release(); }
+        finally
+        {
+            gate.Release();
+            // a reaction given while this pass was past them: another pass (only after one where everything went)
+            bool more;
+            lock (_lock) more = allSent && _convs.TryGetValue(peerId, out var c) && c.Messages.Any(m => m.ReactionPending);
+            if (more) _ = DeliverAsync(peerId);
+        }
+    }
+
+    /// <summary>
+    /// My reactions the other PC hasn't had yet (not to a message of mine still waiting: that goes first). False when
+    /// one couldn't go (offline, unreachable, an Ocean without reactions: they wait).
+    /// </summary>
+    private async Task<bool> ReactAllAsync(string peerId, HashSet<string> notThere)
+    {
+        while (true)
+        {
+            Message? m;
+            lock (_lock) m = _convs.TryGetValue(peerId, out var c) ? c.Messages.FirstOrDefault(x => x.ReactionPending && !notThere.Contains(x.Id)) : null;
+            if (m is null) return true;
+            string? sent;
+            lock (_lock) sent = m.MyReaction;
+            if (!_registry.TryGetOnline(peerId, out var peer)) return false;
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                using var req = _client.Build(peer, HttpMethod.Post, "/p/chat/react");
+                req.Content = JsonContent.Create(new ChatReactDto { Id = m.Id, Emoji = sent }, options: Json.Options);
+                using var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token);
+                // (404: an Ocean without reactions; it is tried again when it is updated)
+                if (!resp.IsSuccessStatusCode) return false;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or PeerUnavailableException) { return false; }
+            lock (_lock)
+            {
+                // (changed again meanwhile: that goes next)
+                if (m.MyReaction == sent) m.ReactionPending = false;
+                Dirty(peerId);
+            }
+        }
     }
 
     private async Task<(bool Ok, string Reason)> PostAsync(string peerId, Message m)
@@ -412,7 +539,10 @@ public sealed class Chat : IDisposable
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             // a file, a screen or a sticker goes where only an Ocean that shows them answers (an older one: 404, as without chat)
             using var req = _client.Build(peer, HttpMethod.Post, HasCard(m) ? "/p/chat/card" : "/p/chat");
-            req.Content = JsonContent.Create(new ChatWireDto { Id = m.Id, Text = m.Text, SentAt = m.SentAt, Video = m.Video, File = m.File, Screen = m.Screen, Sticker = m.Sticker }, options: Json.Options);
+            req.Content = JsonContent.Create(new ChatWireDto
+            {
+                Id = m.Id, Text = m.Text, SentAt = m.SentAt, Video = m.Video, File = m.File, Screen = m.Screen, Sticker = m.Sticker, ReplyTo = m.ReplyTo,
+            }, options: Json.Options);
             using var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token);
             if (resp.IsSuccessStatusCode) return (true, "");
             // an Ocean without chat (or without cards) answers 404: kept until it is updated (VersionChanged tries again)
@@ -492,14 +622,21 @@ public sealed class Chat : IDisposable
         Id = m.Id, PeerId = c.PeerId, Mine = m.Mine, Text = m.Text, SentAt = m.SentAt, Video = m.Video,
         File = m.File, FilePath = m.Mine ? m.FilePath : null, Screen = m.Screen, Sticker = m.Sticker,
         State = m.Mine ? m.State : "", Reason = m.Mine ? m.Reason : null, Read = !m.Mine && m.Read,
+        ReplyTo = m.ReplyTo, MyReaction = m.MyReaction, TheirReaction = m.TheirReaction,
     };
 
     private string PathOf(string peerId) => Path.Combine(_dir, peerId[..Math.Min(64, peerId.Length)] + ".json");
 
+    /// <summary>
+    /// A conversation changed (under the lock): saved a second after the first change since the last save. Not a
+    /// second after the last one: changes coming faster than that, for a while, would put the save off all along,
+    /// and a crash or a power cut then would lose all of them.
+    /// </summary>
     private void Dirty(string peerId)
     {
+        var first = _dirty.Count == 0;
         _dirty.Add(peerId);
-        _save?.Change(1000, Timeout.Infinite);
+        if (first) _save?.Change(1000, Timeout.Infinite);
     }
 
     private void Flush()

@@ -298,7 +298,7 @@ and the requester polls `GET /p/access/{requestId}` every 2 s.
 | POST | `/p/cast/{id}/join`, `/beat`, `/leave`; GET `/state` | multicast: join (key + group), heartbeat with stats (returns the host's state), leave |
 | POST | `/p/screen/ask`, `/answer`, `/ready`, `/cancel` | screen sharing: "show me your screen" / "may I show you mine?" / "look at my screen", the answer, "I share now: watch here", taking a question back |
 | POST | `/p/screen/{id}/join`, `/beat`, `/leave`; GET `/stream?from=` | screen sharing: join (key, size, where packets go), report in, leave; the stream itself for whatever UDP didn't bring |
-| POST | `/p/chat`, `/p/chat/card`, `/p/chat/seen`, `/p/chat/typing` | chat: a message (`ChatWireDto`; `/card` when it carries a file or a screen), "read up to this one", "typing"; the sender is the calling PC |
+| POST | `/p/chat`, `/p/chat/card`, `/p/chat/seen`, `/p/chat/typing`, `/p/chat/react` | chat: a message (`ChatWireDto`; `/card` when it carries a file or a screen), "read up to this one", "typing", a reaction (`ChatReactDto`); the sender is the calling PC |
 | GET/HEAD | `/p/chat/file/{messageId}` | a file offered in a message, to the PC it was written to only (Range, paced as a download) |
 | GET | `/p/neighbors` | nodes this node hears directly, its load and a revision (304 when unchanged); empty when bridging is off |
 | GET/HEAD/POST | `/p/via/{nodeId}/p/…` | carry a signed request on to a node the caller can't reach |
@@ -770,11 +770,26 @@ itself when that PC is back.
   skin tones, flags, joined ones (WPF draws them in pieces), clock faces, arrows, keycaps or zodiac; the picker makes
   both tabs once and after that changes only their "Used lately" row; a message of up to three emoji and nothing else shows big. The last ones used come first
   (`%LocalAppData%\Ocean\chat.json`).
+- A reply: any message (text, sticker or screen) may answer one before it (`replyToId` when sent). The writer's PC
+  finds that message in the conversation and sends its quote with the new one (`ChatReplyDto`: id, mine, up to 160
+  characters on one line or "Video: …", "File: …", "Screen", "Sticker" and its id); the other PC keeps that quote, so it
+  shows even when the message quoted is gone there ("mine" is the sender's word: the reader turns it round). An id
+  not in the conversation sends the message without a quote. Reply is under the mouse beside a message and in its
+  menu; a bar above the box says what is answered (Esc or ✕ drops it); clicking a quote finds the message (loading
+  older pages, at most 25) and lights it up.
+- A reaction: one emoji each per message (`ChatLimits.IsReaction`: one emoji, nothing else), shown in a pill under
+  the bubble (one count of 2 when both chose the same). `POST /p/chat/react` `{id, emoji?}` (none takes it back). Mine
+  is kept with the message and marked pending until the other PC answers; it goes with the next delivery pass, after
+  the waiting messages, and only the latest one is sent. Theirs is taken only for a message there, at most as often
+  as messages. Six quick ones under the mouse and in the menu, "+" for the whole emoji tab; clicking my pill takes
+  mine back.
+- Saving: a conversation changed is written a second after its first change since the last write (not after the
+  last change: a steady flow would put it off all along).
 - Local API: `GET /api/chat` (conversations), `GET /api/chat/{peer}?before=&limit=`, `POST /api/chat/{peer}`
-  `{text, video?, filePath?, screen?, sticker?}`, `POST /api/chat/{peer}/file/{id}/download`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`
+  `{text, video?, filePath?, screen?, sticker?, replyToId?}`, `POST /api/chat/{peer}/react` `{id, emoji?}`, `POST /api/chat/{peer}/file/{id}/download`, `POST /api/chat/{peer}/read`, `POST /api/chat/{peer}/typing`, `POST /api/chat/{peer}/clear`
   (empties it, it stays listed), `DELETE /api/chat/{peer}` (gone from the list). Both act on this PC's copy only;
   mine still waiting for that PC are dropped, never sent. Events: `chat` (a message, either way), `chatState`,
-  `chatRead`, `chatCleared`, `chatTyping`; each carries the unread total.
+  `chatRead`, `chatCleared`, `chatTyping`, `chatUpdate` (a message's reactions changed); each carries the unread total.
 - App: Library › Messages (every conversation, newest first; New finds anyone on the network by typing: a short list, online first, Up/Down and Enter) and the conversation docked to
   the right of any page, beside the player too (Message on a node's page or its menu). Unread messages: a blue badge
   on Messages, on the node in the list and on the tray icon. A message while the window is away: Ocean's own notice

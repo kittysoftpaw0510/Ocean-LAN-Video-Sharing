@@ -46,11 +46,29 @@
                 <!-- a new day -->
                 <TextBlock Text="{Binding DayText}" Style="{StaticResource Dim}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,4"
                            Visibility="{Binding DayText, Converter={StaticResource NullToVis}}"/>
-                <Border x:Name="Bubble" HorizontalAlignment="Left" Margin="0,8,48,0" Padding="11,7,11,6" CornerRadius="12,12,12,4"
+                <!-- the message, with its reactions under its corner and, under the mouse, React and Reply over its top -->
+                <Grid x:Name="Line" HorizontalAlignment="Left" Margin="0,8,48,0" Background="Transparent">
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border x:Name="Bubble" Padding="11,7,11,6" CornerRadius="12,12,12,4"
                         Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" ToolTip="{Binding FullTime}"
                         ToolTipService.InitialShowDelay="900">
                     <Border.ContextMenu>
                         <ContextMenu>
+                            <MenuItem Header="Reply" Command="{Binding ReplyCommand}">
+                                <MenuItem.Icon><TextBlock Text="&#xE97A;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="React" ItemsSource="{x:Static vm:ChatMessageVm.QuickReactions}">
+                                <MenuItem.Icon><TextBlock Text="&#xE76E;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                                <MenuItem.ItemContainerStyle>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                        <Setter Property="Header" Value="{Binding}"/>
+                                        <Setter Property="FontFamily" Value="Segoe UI Emoji"/>
+                                        <Setter Property="FontSize" Value="16"/>
+                                        <EventSetter Event="Click" Handler="ReactMenu_Click"/>
+                                    </Style>
+                                </MenuItem.ItemContainerStyle>
+                            </MenuItem>
+                            <Separator/>
                             <MenuItem Header="Copy text" Command="{Binding CopyCommand}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}">
                                 <MenuItem.Icon><TextBlock Text="&#xE8C8;" Style="{StaticResource Icon}"/></MenuItem.Icon>
                             </MenuItem>
@@ -60,6 +78,20 @@
                         </ContextMenu>
                     </Border.ContextMenu>
                     <StackPanel>
+                        <!-- the message it answers: who, a line of it; a click goes to it -->
+                        <Border x:Name="Quote" Background="#33000000" CornerRadius="6" Padding="0,4,8,5" Margin="0,1,0,6" MaxWidth="300" HorizontalAlignment="Stretch" Cursor="Hand"
+                                Visibility="{Binding HasReply, Converter={StaticResource BoolToVis}}" MouseLeftButtonUp="Quote_Click"
+                                ToolTip="Go to the message it answers" ToolTipService.InitialShowDelay="600">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Left" Width="3" CornerRadius="1.5" Background="{StaticResource Accent}" Margin="0,0,8,0"/>
+                                <c:StickerView DockPanel.Dock="Right" Sticker="{Binding ReplySticker}" Animate="False" Width="28" Height="28" Margin="8,0,0,0"
+                                               Visibility="{Binding ReplyHasSticker, Converter={StaticResource BoolToVis}}"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding ReplyWho}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding ReplyText}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                         <!-- a sticker: big and moving, without a bubble (one this app doesn't have: its emoji) -->
                         <c:StickerView Sticker="{Binding Sticker}" Width="96" Height="96" HorizontalAlignment="Left" ToolTip="{Binding StickerTip}"
                                        Visibility="{Binding StickerKnown, Converter={StaticResource BoolToVis}}"/>
@@ -155,6 +187,34 @@
                         <TextBlock x:Name="Time" Text="{Binding TimeText}" FontSize="10.5" Foreground="{StaticResource TextDim}" HorizontalAlignment="Right" Margin="12,2,0,0"/>
                     </StackPanel>
                 </Border>
+                    <!-- reactions: each one's emoji (the same twice: "❤️ 2"); a click takes mine back, or gives one -->
+                    <Button x:Name="Pill" Grid.Row="1" HorizontalAlignment="Right" Margin="0,-9,10,0" Cursor="Hand" Click="Pill_Click" ToolTip="{Binding ReactionTip}"
+                            Visibility="{Binding HasReactions, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Reactions">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="{StaticResource Bg3}" BorderBrush="{StaticResource Bg1}" BorderThickness="2" CornerRadius="11" Padding="6,1,7,1">
+                                    <TextBlock Text="{Binding ReactionsText}" FontFamily="Segoe UI Emoji, Segoe UI" FontSize="12" Foreground="{StaticResource Text}"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/></Trigger>
+                                    <DataTrigger Binding="{Binding MyReaction, Converter={StaticResource NullToVis}}" Value="Visible">
+                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoft}"/>
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                    <!-- under the mouse: React, Reply -->
+                    <Border x:Name="Tools" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-15,-8,0" Padding="2" CornerRadius="8"
+                            Background="{StaticResource Bg2}" BorderBrush="{StaticResource BorderStrong}" BorderThickness="1" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource BtnIcon}" Width="26" Height="26" FontSize="13" Content="&#xE76E;" Click="React_Click"
+                                    ToolTip="React" AutomationProperties.Name="React"/>
+                            <Button Style="{StaticResource BtnIcon}" Width="26" Height="26" FontSize="13" Content="&#xE97A;" Command="{Binding ReplyCommand}"
+                                    ToolTip="Reply" AutomationProperties.Name="Reply"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
                 <!-- under mine: Delivered / Seen (the last one), why it waits (any waiting one) -->
                 <StackPanel x:Name="StateLine" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,3,2,0"
                             Visibility="{Binding ShowState, Converter={StaticResource BoolToVis}}">
@@ -164,8 +224,12 @@
             </StackPanel>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Mine}" Value="True">
-                    <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/>
-                    <Setter TargetName="Bubble" Property="Margin" Value="48,8,0,0"/>
+                    <Setter TargetName="Line" Property="HorizontalAlignment" Value="Right"/>
+                    <Setter TargetName="Line" Property="Margin" Value="48,8,0,0"/>
+                    <Setter TargetName="Tools" Property="HorizontalAlignment" Value="Left"/>
+                    <Setter TargetName="Tools" Property="Margin" Value="-8,-15,0,0"/>
+                    <Setter TargetName="Pill" Property="HorizontalAlignment" Value="Left"/>
+                    <Setter TargetName="Pill" Property="Margin" Value="10,-9,0,0"/>
                     <Setter TargetName="Bubble" Property="CornerRadius" Value="12,12,4,12"/>
                     <Setter TargetName="Bubble" Property="Background" Value="#134E4A"/>
                     <Setter TargetName="Bubble" Property="BorderBrush" Value="#1F6F68"/>
@@ -185,14 +249,14 @@
                         <Condition Binding="{Binding Grouped}" Value="True"/>
                         <Condition Binding="{Binding Mine}" Value="False"/>
                     </MultiDataTrigger.Conditions>
-                    <Setter TargetName="Bubble" Property="Margin" Value="0,2,48,0"/>
+                    <Setter TargetName="Line" Property="Margin" Value="0,2,48,0"/>
                 </MultiDataTrigger>
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
                         <Condition Binding="{Binding Grouped}" Value="True"/>
                         <Condition Binding="{Binding Mine}" Value="True"/>
                     </MultiDataTrigger.Conditions>
-                    <Setter TargetName="Bubble" Property="Margin" Value="48,2,0,0"/>
+                    <Setter TargetName="Line" Property="Margin" Value="48,2,0,0"/>
                 </MultiDataTrigger>
                 <DataTrigger Binding="{Binding IsWaiting}" Value="True">
                     <Setter TargetName="Bubble" Property="Opacity" Value="0.75"/>
@@ -215,6 +279,15 @@
                 <!-- an emoji or three alone: big -->
                 <DataTrigger Binding="{Binding OnlyEmoji}" Value="True">
                     <Setter TargetName="Body" Property="FontSize" Value="32"/>
+                </DataTrigger>
+                <!-- under the mouse: React and Reply -->
+                <Trigger SourceName="Line" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Tools" Property="Visibility" Value="Visible"/>
+                </Trigger>
+                <!-- the message a clicked quote answers: lit a moment -->
+                <DataTrigger Binding="{Binding Flash}" Value="True">
+                    <Setter TargetName="Bubble" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                    <Setter TargetName="Bubble" Property="Background" Value="{StaticResource AccentSoft}"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -325,6 +398,21 @@
         <!-- write -->
         <Border Grid.Row="2" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="12,10,12,12">
             <StackPanel>
+                <!-- the message the next one answers (Esc, or ✕: not a reply after all) -->
+                <Border Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="8" Padding="0,6,4,6" Margin="0,0,0,8"
+                        Visibility="{Binding IsReplying, Converter={StaticResource BoolToVis}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource BtnIcon}" Width="24" Height="24" FontSize="9" Content="&#xE711;" VerticalAlignment="Center"
+                                ToolTip="Don't reply (Esc)" AutomationProperties.Name="Don't reply" Command="{Binding CancelReplyCommand}"/>
+                        <Border DockPanel.Dock="Left" Width="3" CornerRadius="1.5" Background="{StaticResource Accent}" Margin="8,0,10,0"/>
+                        <c:StickerView DockPanel.Dock="Right" Sticker="{Binding ReplyingSticker}" Animate="False" Width="28" Height="28" Margin="8,0,4,0"
+                                       Visibility="{Binding ReplyingSticker, Converter={StaticResource NullToVis}}"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ReplyingTitle}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding ReplyingText}" Style="{StaticResource Dim}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ReplyingText}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
                 <!-- a video or a file waiting to go with the next message -->
                 <Border Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="8" Padding="10,6,4,6" Margin="0,0,0,8"
                         Visibility="{Binding HasAttachment, Converter={StaticResource BoolToVis}}">
@@ -342,6 +430,12 @@
                         <!-- stickers (they go at once) and emoji (into the box) -->
                         <Button x:Name="PickerButton" Style="{StaticResource BtnIcon}" FontSize="15" Content="&#xE76E;" Click="Picker_Click"
                                 ToolTip="Stickers and emoji" AutomationProperties.Name="Stickers and emoji"/>
+                        <!-- React on a message: the quick ones, and + for every emoji (filled when opened) -->
+                        <Popup x:Name="ReactPopup" Placement="Top" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                            <Border Background="{StaticResource Bg2}" BorderBrush="{StaticResource BorderStrong}" BorderThickness="1" CornerRadius="20" Padding="4" Margin="0,0,0,4">
+                                <StackPanel x:Name="ReactRow" Orientation="Horizontal"/>
+                            </Border>
+                        </Popup>
                         <Popup x:Name="Picker" PlacementTarget="{Binding ElementName=PickerButton}" Placement="Top" StaysOpen="False" AllowsTransparency="True"
                                PopupAnimation="Fade" Closed="Picker_Closed">
                             <Border Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Width="352" Margin="0,0,0,6">

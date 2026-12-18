@@ -191,6 +191,14 @@ public static class LocalApi
                 : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 400);
         });
         g.MapPost("/chat/{peerId}/read", (string peerId, Social.Chat chat) => { chat.MarkRead(peerId); return Results.NoContent(); });
+        // my reaction to a message (an emoji; none: taken back)
+        g.MapPost("/chat/{peerId}/react", async (string peerId, HttpContext ctx, Social.Chat chat) =>
+        {
+            var react = await ctx.Request.ReadFromJsonAsync<ChatReactSendDto>(Json.Options, ctx.RequestAborted);
+            if (react is null) return Results.BadRequest();
+            return chat.React(peerId, react.Id, react.Emoji, out var error) is { } msg ? Results.Json(msg, Json.Options)
+                : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 400);
+        });
         g.MapPost("/chat/{peerId}/typing", (string peerId, Social.Chat chat) => { _ = chat.TypingAsync(peerId); return Results.NoContent(); });
         g.MapPost("/chat/{peerId}/clear", (string peerId, Social.Chat chat) => chat.Clear(peerId) ? Results.NoContent() : Results.NotFound());
         g.MapDelete("/chat/{peerId}", (string peerId, Social.Chat chat) => chat.Delete(peerId) ? Results.NoContent() : Results.NotFound());

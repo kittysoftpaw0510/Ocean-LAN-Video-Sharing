@@ -32,6 +32,33 @@ public sealed class ChatMessageDto
     public string? Reason { get; set; }
     /// <summary>Theirs only: I have seen it.</summary>
     public bool Read { get; set; }
+    /// <summary>The message this one answers, as it was quoted (null: none).</summary>
+    public ChatReplyDto? ReplyTo { get; set; }
+    /// <summary>My reaction to it (one emoji, null: none), and theirs.</summary>
+    public string? MyReaction { get; set; }
+    public string? TheirReaction { get; set; }
+}
+
+/// <summary>
+/// The message a reply answers, quoted: its id (the same on both PCs), whose it is, and a line of it, so the quote
+/// shows even where the message itself was cleared.
+/// </summary>
+public sealed class ChatReplyDto
+{
+    public string Id { get; set; } = "";
+    /// <summary>Mine (for the app); on the wire: the sender's own.</summary>
+    public bool Mine { get; set; }
+    /// <summary>A line of it: its words, or what it carries ("Video: …").</summary>
+    public string Text { get; set; } = "";
+    /// <summary>It was a sticker: its id (the quote shows it small).</summary>
+    public string? Sticker { get; set; }
+}
+
+/// <summary>A reaction of the calling PC's to a message (either one's): an emoji, or null to take it back.</summary>
+public sealed class ChatReactDto
+{
+    public string Id { get; set; } = "";
+    public string? Emoji { get; set; }
 }
 
 public static class ChatStates
@@ -85,6 +112,8 @@ public sealed class ChatWireDto
     public ChatFileDto? File { get; set; }
     public ChatScreenDto? Screen { get; set; }
     public string? Sticker { get; set; }
+    /// <summary>The message it answers (an Ocean without replies leaves it out and shows the words alone).</summary>
+    public ChatReplyDto? ReplyTo { get; set; }
 }
 
 /// <summary>"I have seen your messages up to this one" (a read receipt).</summary>
@@ -103,6 +132,15 @@ public sealed class ChatSendDto
     /// <summary>My screen sharing they are invited to.</summary>
     public ChatScreenDto? Screen { get; set; }
     public string? Sticker { get; set; }
+    /// <summary>The message it answers (its id).</summary>
+    public string? ReplyToId { get; set; }
+}
+
+/// <summary>What the app sends to react: an emoji to a message, or null to take mine back.</summary>
+public sealed class ChatReactSendDto
+{
+    public string Id { get; set; } = "";
+    public string? Emoji { get; set; }
 }
 
 /// <summary>One conversation in the list.</summary>
@@ -140,6 +178,20 @@ public static class ChatLimits
     public const int BurstSeconds = 10;
     /// <summary>"Typing…" shows this long after the last sign of it.</summary>
     public const int TypingSeconds = 6;
+
+    /// <summary>A reply's quote keeps at most this much of the message it answers.</summary>
+    public const int ReplyTextLength = 160;
+
+    /// <summary>
+    /// A reaction: one emoji, nothing else ("👍", "❤️"; a letter, a digit, a space or two emoji are not).
+    /// </summary>
+    public static bool IsReaction(string? emoji)
+    {
+        if (emoji is not { Length: > 0 and <= 32 }) return false;
+        if (System.Globalization.StringInfo.GetNextTextElementLength(emoji) != emoji.Length) return false;
+        var first = System.Text.Rune.GetRuneAt(emoji, 0);
+        return System.Text.Rune.GetUnicodeCategory(first) == System.Globalization.UnicodeCategory.OtherSymbol || emoji.Contains('\uFE0F');
+    }
 
     /// <summary>A sticker's id: its pack and its name there ("noto/1f602", "noto/2764_fe0f").</summary>
     public static bool IsStickerId(string? id) =>

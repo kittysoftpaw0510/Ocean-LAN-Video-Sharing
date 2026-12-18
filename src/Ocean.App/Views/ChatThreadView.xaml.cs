@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -100,6 +101,8 @@ public partial class ChatThreadView : UserControl
 
     private void Input_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // Esc while replying: not a reply after all (the words stay)
+        if (e.Key == Key.Escape && _thread?.IsReplying == true) { e.Handled = true; _thread.CancelReplyCommand.Execute(null); return; }
         if (e.Key != Key.Enter || (Keyboard.Modifiers & ModifierKeys.Shift) != 0) return;
         e.Handled = true;
         if (_thread?.SendCommand.CanExecute(null) == true) _thread.SendCommand.Execute(null);
@@ -122,13 +125,18 @@ public partial class ChatThreadView : UserControl
     private void Picker_Click(object sender, RoutedEventArgs e)
     {
         if (DateTime.UtcNow - _pickerClosed < TimeSpan.FromMilliseconds(250)) return;
+        FillPicker();
+        Picker.IsOpen = true;
+    }
+
+    private void FillPicker()
+    {
         var stickers = ChatPrefs.RecentStickers().Select(Stickers.Find).OfType<Stickers.Sticker>().ToList();
         _stickers.Show(Stickers.Groups, stickers.Count == 0 ? null : new Stickers.Group("Used lately", stickers), string.Join(" ", stickers.Select(s => s.Id)));
         var emoji = ChatPrefs.RecentEmoji();
         _emoji.Show(EmojiSet.All, emoji.Count == 0 ? null : new EmojiSet.Group("Used lately", emoji), string.Join(" ", emoji));
         StickerGroups.ItemsSource ??= _stickers.Groups;
         EmojiGroups.ItemsSource ??= _emoji.Groups;
-        Picker.IsOpen = true;
     }
 
     private readonly Shelf<Stickers.Group> _stickers = new();
@@ -155,7 +163,16 @@ public partial class ChatThreadView : UserControl
         }
     }
 
-    private void Picker_Closed(object? sender, EventArgs e) => _pickerClosed = DateTime.UtcNow;
+    private void Picker_Closed(object? sender, EventArgs e)
+    {
+        _pickerClosed = DateTime.UtcNow;
+        if (_reactingTo is null) return;
+        // (it was open for a reaction: as it was for the box again)
+        _reactingTo = null;
+        StickersTab.Visibility = Visibility.Visible;
+        Picker.PlacementTarget = PickerButton;
+        Picker.Placement = PlacementMode.Top;
+    }
 
     /// <summary>A sticker goes at once; the picker closes.</summary>
     private void StickerPick_Click(object sender, RoutedEventArgs e)
@@ -170,11 +187,123 @@ public partial class ChatThreadView : UserControl
     private void EmojiPick_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Content: string emoji }) return;
+        if (_reactingTo is { } message)
+        {
+            ChatPrefs.UsedEmoji(emoji);
+            Picker.IsOpen = false;
+            message.ReactCommand.Execute(emoji);
+            return;
+        }
         Input.Focus();
         Input.SelectedText = emoji;
         Input.CaretIndex = Input.SelectionStart + Input.SelectionLength;
         Input.SelectionLength = 0;
         ChatPrefs.UsedEmoji(emoji);
+    }
+
+    // ------------------------------------------------------------------ replies and reactions
+
+    /// <summary>The message the emoji picker is open for (its + under React); null: it is open for the box.</summary>
+    private ChatMessageVm? _reactingTo;
+    private readonly DispatcherTimer _unflash = new() { Interval = TimeSpan.FromSeconds(1.6) };
+    private ChatMessageVm? _flashed;
+
+    /// <summary>A reply's quote: to the message it answers (loading earlier ones if need be), lit a moment.</summary>
+    private async void Quote_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ChatMessageVm { ReplyTo: { } quoted } } || _thread is not { } thread) return;
+        e.Handled = true;
+        var target = await thread.FindAsync(quoted.Id);
+        if (target is null || _thread != thread) return; // (cleared here since: the quote is all there is)
+        List.UpdateLayout();
+        if (List.ItemContainerGenerator.ContainerFromItem(target) is FrameworkElement row && Scroller.Content is UIElement content)
+        {
+            var y = row.TranslatePoint(new Point(0, 0), content).Y;
+            _stick = false;
+            Scroller.ScrollToVerticalOffset(Math.Max(0, y - Scroller.ViewportHeight / 3));
+        }
+        if (_flashed is not null) _flashed.Flash = false;
+        _flashed = target;
+        target.Flash = true;
+        _unflash.Stop();
+        _unflash.Tick -= Unflash;
+        _unflash.Tick += Unflash;
+        _unflash.Start();
+    }
+
+    private void Unflash(object? sender, EventArgs e)
+    {
+        _unflash.Stop();
+        if (_flashed is not null) _flashed.Flash = false;
+        _flashed = null;
+    }
+
+    /// <summary>React (over a message): the quick ones above it, mine lit (picked again: taken back), and + for any emoji.</summary>
+    private void React_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ChatMessageVm m } target) OpenReactions(m, target);
+    }
+
+    /// <summary>The reactions under a message: mine there, a click takes it back; else it opens React.</summary>
+    private void Pill_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ChatMessageVm m } target) return;
+        if (m.MyReaction is not null) m.TakeBackReactionCommand.Execute(null);
+        else OpenReactions(m, target);
+    }
+
+    /// <summary>React, from a message's right-click menu.</summary>
+    private void ReactMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: string emoji } item && ItemsControl.ItemsControlFromItemContainer(item) is { DataContext: ChatMessageVm m })
+            m.ReactCommand.Execute(emoji);
+    }
+
+    /// <summary>
+    /// The message's line (bubble and reactions) around <paramref name="from"/>: what React's row and the picker open
+    /// beside. Not the button: it goes when the mouse leaves the message for them.
+    /// </summary>
+    private static FrameworkElement LineOf(FrameworkElement from)
+    {
+        for (DependencyObject? d = from; d is not null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+            if (d is FrameworkElement { Name: "Line" } line) return line;
+        return from;
+    }
+
+    private void OpenReactions(ChatMessageVm m, FrameworkElement from)
+    {
+        var target = LineOf(from);
+        ReactRow.Children.Clear();
+        foreach (var emoji in ChatMessageVm.QuickReactions)
+        {
+            var b = new Button
+            {
+                Style = (Style)FindResource("BtnGhost"), Width = 36, Height = 36, Padding = new Thickness(0), Content = emoji,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI Emoji"), FontSize = 19, Foreground = (System.Windows.Media.Brush)FindResource("Text"),
+                ToolTip = emoji == m.MyReaction ? "Take it back" : null,
+            };
+            // mine: lit
+            if (emoji == m.MyReaction) b.Background = (System.Windows.Media.Brush)FindResource("AccentSoft");
+            b.Click += (_, _) => { ReactPopup.IsOpen = false; m.ReactCommand.Execute(emoji); };
+            ReactRow.Children.Add(b);
+        }
+        var more = new Button { Style = (Style)FindResource("BtnIcon"), Width = 36, Height = 36, FontSize = 14, Content = "\uE710", ToolTip = "Any emoji" };
+        AutomationProperties.SetName(more, "Any emoji");
+        more.Click += (_, _) =>
+        {
+            ReactPopup.IsOpen = false;
+            // every emoji, for this message (no stickers: a reaction is an emoji)
+            _reactingTo = m;
+            FillPicker();
+            StickersTab.Visibility = Visibility.Collapsed;
+            EmojiTab.IsChecked = true;
+            Picker.PlacementTarget = target;
+            Picker.Placement = PlacementMode.Bottom;
+            Picker.IsOpen = true;
+        };
+        ReactRow.Children.Add(more);
+        ReactPopup.PlacementTarget = target;
+        ReactPopup.IsOpen = true;
     }
 
     /// <summary>One file dropped on the conversation goes into the box (a folder, or several files at once, don't).</summary>
