@@ -457,8 +457,9 @@
                                                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate>
-                                                                        <!-- still until the mouse is on it: two hundred moving at once would be a lot -->
-                                                                        <Button Style="{StaticResource BtnGhost}" Width="66" Height="66" Padding="4" Tag="{Binding Id}" ToolTip="{Binding Name}"
+                                                                        <!-- still until the mouse is on it: two hundred moving at once would be a lot.
+                                                                             64: five to a row, which has 328 (352, less the border, the margins and the scroll bar) -->
+                                                                        <Button Style="{StaticResource BtnGhost}" Width="64" Height="64" Padding="4" Tag="{Binding Id}" ToolTip="{Binding Name}"
                                                                                 AutomationProperties.Name="{Binding Name}" Click="StickerPick_Click">
                                                                             <c:StickerView Sticker="{Binding Id}" Animate="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}"/>
                                                                         </Button>
