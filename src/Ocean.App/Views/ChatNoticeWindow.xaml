@@ -27,7 +27,7 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Grid Margin="0,0,0,4">
-                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxHeight="58" TextTrimming="CharacterEllipsis"
+                            <TextBlock c:EmojiText.Text="{Binding Text}" TextWrapping="Wrap" MaxHeight="58" TextTrimming="CharacterEllipsis"
                                        Visibility="{Binding HasSticker, Converter={StaticResource InvBoolToVis}}"/>
                             <c:StickerView x:Name="Pic" Sticker="{Binding Sticker}" Animate="{Binding Moving}" Width="28" Height="28" HorizontalAlignment="Left"
                                            Visibility="{Binding HasSticker, Converter={StaticResource BoolToVis}}"/>

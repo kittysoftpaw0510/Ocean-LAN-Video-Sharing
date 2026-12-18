@@ -1187,6 +1187,11 @@ public sealed partial class ChatMessageVm : ObservableObject
     }
 
     public bool HasText => Text.Length > 0;
+    /// <summary>Words with an emoji in them: shown with the emoji in colour (then they can't be selected; Copy text copies them).</summary>
+    public bool HasColorEmoji => _colorEmoji ??= HasText && ColorEmoji.HasAny(Text);
+    private bool? _colorEmoji;
+    /// <summary>Words without: in a box they can be selected in.</summary>
+    public bool HasPlainText => HasText && !HasColorEmoji;
     /// <summary>Only an emoji or three, nothing with them: shown big.</summary>
     public bool OnlyEmoji => Video is null && File is null && Screen is null && EmojiSet.IsOnlyEmoji(Text);
     public bool HasSticker => Sticker is not null;

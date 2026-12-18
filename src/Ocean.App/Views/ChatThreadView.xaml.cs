@@ -186,7 +186,7 @@ public partial class ChatThreadView : UserControl
     /// <summary>An emoji goes into the box where the cursor is; the picker stays for more.</summary>
     private void EmojiPick_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Content: string emoji }) return;
+        if (sender is not Button { Tag: string emoji }) return;
         if (_reactingTo is { } message)
         {
             ChatPrefs.UsedEmoji(emoji);
@@ -278,8 +278,8 @@ public partial class ChatThreadView : UserControl
         {
             var b = new Button
             {
-                Style = (Style)FindResource("BtnGhost"), Width = 36, Height = 36, Padding = new Thickness(0), Content = emoji,
-                FontFamily = new System.Windows.Media.FontFamily("Segoe UI Emoji"), FontSize = 19, Foreground = (System.Windows.Media.Brush)FindResource("Text"),
+                Style = (Style)FindResource("BtnGhost"), Width = 36, Height = 36, Padding = new Thickness(0),
+                Content = new Controls.EmojiView { Emoji = emoji, Width = 24, Height = 24 },
                 ToolTip = emoji == m.MyReaction ? "Take it back" : null,
             };
             // mine: lit

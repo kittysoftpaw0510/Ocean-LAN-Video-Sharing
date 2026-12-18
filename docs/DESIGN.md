@@ -774,6 +774,16 @@ itself when that PC is back.
   skin tones, flags, joined ones (WPF draws them in pieces), clock faces, arrows, keycaps or zodiac; the picker makes
   both tabs once and after that changes only their "Used lately" row; a message of up to three emoji and nothing else shows big. The last ones used come first
   (`%LocalAppData%\Ocean\chat.json`).
+- Emoji in colour (`Services.ColorEmoji`): WPF draws Segoe UI Emoji in one colour, so the app draws them itself from
+  that font: its COLR table (version 0, which Windows 10's font has and Windows 11's keeps beside its newer one) lays
+  each colour emoji's glyphs on each other in its CPAL colours; a sequence (skin tone, ZWJ, keycap) is joined by the
+  font's ligatures (GSUB type 4), with its variation selector and else without; one it doesn't join (a family) is its
+  emoji side by side, a country flag stays letters (as Windows shows both). Every emoji shares one box (a face's
+  ink, square), so they line up. Shown that way in the picker, the reactions (quick row, menu, pill), messages,
+  quotes, the "Replying to" bar, the conversation list's last line, the notice and the toast (`Controls.EmojiView`
+  for one, `Controls.EmojiText.Text` on a TextBlock for words with emoji). A message with an emoji is a TextBlock (its
+  words can't be selected then; Copy text copies them); without, the selectable box as before. What's typed in the
+  box stays in one colour (a TextBox can't hold pictures). No Segoe UI Emoji or no colour tables: text as before.
 - A reply: any message (text, sticker or screen) may answer one before it (`replyToId` when sent). The writer's PC
   finds that message in the conversation and sends its quote with the new one (`ChatReplyDto`: id, mine, up to 160
   characters on one line or "Video: …", "File: …", "Screen", "Sticker" and its id); the other PC keeps that quote, so it

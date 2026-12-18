@@ -66,8 +66,9 @@
                                 <MenuItem.ItemContainerStyle>
                                     <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
                                         <Setter Property="Header" Value="{Binding}"/>
-                                        <Setter Property="FontFamily" Value="Segoe UI Emoji"/>
-                                        <Setter Property="FontSize" Value="16"/>
+                                        <Setter Property="HeaderTemplate">
+                                            <Setter.Value><DataTemplate><c:EmojiView Emoji="{Binding}" Width="20" Height="20"/></DataTemplate></Setter.Value>
+                                        </Setter>
                                         <EventSetter Event="Click" Handler="ReactMenu_Click"/>
                                     </Style>
                                 </MenuItem.ItemContainerStyle>
@@ -96,15 +97,15 @@
                                                Visibility="{Binding ReplyHasSticker, Converter={StaticResource BoolToVis}}"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding ReplyWho}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding ReplyText}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34"/>
+                                    <TextBlock c:EmojiText.Text="{Binding ReplyText}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34"/>
                                 </StackPanel>
                             </DockPanel>
                         </Border>
                         <!-- a sticker: big and moving, without a bubble (one this app doesn't have: its emoji) -->
                         <c:StickerView Sticker="{Binding Sticker}" Width="96" Height="96" HorizontalAlignment="Left" ToolTip="{Binding StickerTip}"
                                        Visibility="{Binding StickerKnown, Converter={StaticResource BoolToVis}}"/>
-                        <TextBlock Text="{Binding StickerEmoji}" FontFamily="Segoe UI Emoji" FontSize="48" ToolTip="{Binding StickerTip}"
-                                   Visibility="{Binding StickerUnknown, Converter={StaticResource BoolToVis}}"/>
+                        <c:EmojiView Emoji="{Binding StickerEmoji}" Width="72" Height="72" HorizontalAlignment="Left" ToolTip="{Binding StickerTip}"
+                                     Visibility="{Binding StickerUnknown, Converter={StaticResource BoolToVis}}"/>
                         <!-- a video card: plays from the PC that shares it (at the moment, for a moment link) -->
                         <Button Command="{Binding PlayCommand}" Cursor="Hand" Margin="0,2,0,6" ToolTip="{Binding VideoTip}" HorizontalAlignment="Left"
                                 Visibility="{Binding HasVideo, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding VideoTip}">
@@ -193,7 +194,12 @@
                         </Border>
                         <!-- the words, and after them the time (mine: its tick): beside them when they fit, else under them -->
                         <c:MetaPanel>
-                            <TextBox x:Name="Body" Style="{StaticResource ChatText}" Text="{Binding Text, Mode=OneWay}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}"/>
+                            <Grid Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}">
+                                <!-- words alone: selectable; with an emoji: the emoji in colour (Copy text copies them) -->
+                                <TextBox x:Name="Body" Style="{StaticResource ChatText}" Text="{Binding Text, Mode=OneWay}" Visibility="{Binding HasPlainText, Converter={StaticResource BoolToVis}}"/>
+                                <TextBlock x:Name="BodyEmoji" c:EmojiText.Text="{Binding Text}" TextWrapping="Wrap" FontSize="13.5" Foreground="{StaticResource Text}"
+                                           Visibility="{Binding HasColorEmoji, Converter={StaticResource BoolToVis}}"/>
+                            </Grid>
                             <StackPanel x:Name="Meta" Orientation="Horizontal" Margin="0,1,-2,-2" Visibility="{Binding ShowMeta, Converter={StaticResource BoolToVis}}">
                                 <TextBlock x:Name="Time" Text="{Binding TimeText}" FontSize="10.5" Foreground="{StaticResource TextDim}" VerticalAlignment="Bottom"/>
                                 <!-- mine: one tick delivered, two seen, a clock waiting -->
@@ -214,7 +220,7 @@
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="{StaticResource Bg3}" BorderBrush="{StaticResource Bg1}" BorderThickness="2" CornerRadius="11" Padding="6,1,7,1">
-                                    <TextBlock Text="{Binding ReactionsText}" FontFamily="Segoe UI Emoji, Segoe UI" FontSize="12" Foreground="{StaticResource Text}"/>
+                                    <TextBlock c:EmojiText.Text="{Binding ReactionsText}" FontSize="12" Foreground="{StaticResource Text}"/>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/></Trigger>
@@ -315,6 +321,7 @@
                 <!-- an emoji or three alone: big -->
                 <DataTrigger Binding="{Binding OnlyEmoji}" Value="True">
                     <Setter TargetName="Body" Property="FontSize" Value="32"/>
+                    <Setter TargetName="BodyEmoji" Property="FontSize" Value="32"/>
                 </DataTrigger>
                 <!-- under the mouse: React and Reply -->
                 <Trigger SourceName="Line" Property="IsMouseOver" Value="True">
@@ -445,7 +452,7 @@
                                        Visibility="{Binding ReplyingSticker, Converter={StaticResource NullToVis}}"/>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="{Binding ReplyingTitle}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding ReplyingText}" Style="{StaticResource Dim}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ReplyingText}"/>
+                            <TextBlock c:EmojiText.Text="{Binding ReplyingText}" Style="{StaticResource Dim}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ReplyingText}"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -517,8 +524,9 @@
                                                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate>
-                                                                        <Button Style="{StaticResource BtnGhost}" Width="36" Height="36" Padding="0" Focusable="False" Content="{Binding}"
-                                                                                FontFamily="Segoe UI Emoji" FontSize="19" Foreground="{StaticResource Text}" Click="EmojiPick_Click"/>
+                                                                        <Button Style="{StaticResource BtnGhost}" Width="36" Height="36" Padding="0" Focusable="False" Tag="{Binding}" Click="EmojiPick_Click">
+                                                                            <c:EmojiView Emoji="{Binding}" Width="24" Height="24"/>
+                                                                        </Button>
                                                                     </DataTemplate>
                                                                 </ItemsControl.ItemTemplate>
                                                             </ItemsControl>

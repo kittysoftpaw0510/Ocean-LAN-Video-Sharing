@@ -90,7 +90,7 @@
                     </Border>
                     <TextBlock DockPanel.Dock="Right" Text="&#xE823;" Style="{StaticResource Icon}" FontSize="11" Foreground="{StaticResource Warn}" Margin="8,1,0,0" VerticalAlignment="Center"
                                ToolTip="Messages waiting for this PC" Visibility="{Binding Waiting, Converter={StaticResource CountToVis}}"/>
-                    <TextBlock x:Name="Preview" Text="{Binding PreviewText}" Style="{StaticResource Dim}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="Preview" c:EmojiText.Text="{Binding PreviewText}" Style="{StaticResource Dim}" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
             </StackPanel>
         </Grid>

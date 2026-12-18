@@ -607,7 +607,7 @@
                                         </TextBlock>
                                         <StackPanel Grid.Column="1">
                                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
-                                            <TextBlock Text="{Binding Message}" Style="{StaticResource Muted}" TextWrapping="Wrap" MaxHeight="60"/>
+                                            <TextBlock c:EmojiText.Text="{Binding Message}" Style="{StaticResource Muted}" TextWrapping="Wrap" MaxHeight="60"/>
                                         </StackPanel>
                                         <Button Grid.Column="2" Style="{StaticResource BtnIcon}" Width="22" Height="22" FontSize="9" Content="&#xE711;" VerticalAlignment="Top"
                                                 Command="{Binding DataContext.DismissToastCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
