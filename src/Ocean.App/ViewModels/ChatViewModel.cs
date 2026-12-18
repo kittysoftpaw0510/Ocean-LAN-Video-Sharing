@@ -242,13 +242,15 @@ public sealed partial class ChatViewModel : ObservableObject
         var text = Preview(m);
         if (WindowActive)
         {
-            _main.Toast(conv.Name, text, "info", () => Open(conv.PeerId));
+            // a sticker (one this app has): moving, in the toast's corner, instead of its name
+            var sticker = Stickers.Find(m.Sticker) is not null ? m.Sticker : null;
+            _main.Toast(conv.Name, sticker is null ? text : "Sent a sticker", "info", () => Open(conv.PeerId), sticker);
             return;
         }
         // in the Messages window: its list (or its back arrow) shows it waiting; nothing pops up over it
         if (ChatWindowActive) return;
-        if (_notices.TryGetValue(conv.PeerId, out var open)) { open.Add(text); return; }
-        var n = new ChatNoticeVm(this, conv, text);
+        if (_notices.TryGetValue(conv.PeerId, out var open)) { open.Add(m); return; }
+        var n = new ChatNoticeVm(this, conv, m);
         _notices[conv.PeerId] = n;
         n.Closed += () => { if (_notices.TryGetValue(conv.PeerId, out var x) && x == n) _notices.Remove(conv.PeerId); };
         ShowNotice?.Invoke(n);
@@ -1397,7 +1399,8 @@ public sealed partial class ChatNoticeVm : ObservableObject
     private bool _hot;
 
     public ChatConversationVm Conversation { get; }
-    public ObservableCollection<string> Lines { get; } = new();
+    /// <summary>The last three messages: words, or a sticker (the newest one big and moving, as in the conversation).</summary>
+    public ObservableCollection<NoticeLine> Lines { get; } = new();
     [ObservableProperty] private string _reply = "";
     [ObservableProperty] private bool _sending;
 
@@ -1405,10 +1408,10 @@ public sealed partial class ChatNoticeVm : ObservableObject
     public event Action? Closed;
     public bool IsClosed { get; private set; }
 
-    public ChatNoticeVm(ChatViewModel chat, ChatConversationVm conv, string first)
+    public ChatNoticeVm(ChatViewModel chat, ChatConversationVm conv, ChatMessageDto first)
     {
         _chat = chat; Conversation = conv;
-        Lines.Add(first);
+        Push(first);
         _timer.Tick += (_, _) => { _timer.Stop(); if (!Hot) Close(); };
         _timer.Start();
     }
@@ -1423,11 +1426,22 @@ public sealed partial class ChatNoticeVm : ObservableObject
         set { _hot = value; if (!Hot) { _timer.Stop(); _timer.Start(); } }
     }
 
-    public void Add(string line)
+    public void Add(ChatMessageDto m)
     {
-        Lines.Add(line);
-        while (Lines.Count > 3) Lines.RemoveAt(0);
+        Push(m);
         _timer.Stop(); _timer.Start();
+    }
+
+    /// <summary>
+    /// One more line; three at most. A sticker this app has shows as itself: the newest big (96, as in the
+    /// conversation) and moving, those before it small and still (a few in a row don't make a tower).
+    /// </summary>
+    private void Push(ChatMessageDto m)
+    {
+        var sticker = Stickers.Find(m.Sticker) is not null ? m.Sticker : null;
+        if (sticker is not null) foreach (var l in Lines) l.Big = false;
+        Lines.Add(new NoticeLine(sticker is null ? ChatViewModel.Preview(m) : "", sticker) { Big = sticker is not null });
+        while (Lines.Count > 3) Lines.RemoveAt(0);
     }
 
     [RelayCommand]
@@ -1557,4 +1571,19 @@ public static class ChatPrefs
         try { Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!); File.WriteAllText(FilePath, Json.Serialize(d)); }
         catch (Exception ex) { AppLog.Warn("Chat", "couldn't save the chat choices", ex); }
     }
+}
+
+/// <summary>A line of a message notice: its words, or a sticker (big while it is the newest sticker there).</summary>
+public sealed partial class NoticeLine : ObservableObject
+{
+    public NoticeLine(string text, string? sticker) { Text = text; Sticker = sticker; }
+
+    public string Text { get; }
+    public string? Sticker { get; }
+    public bool HasSticker => Sticker is not null;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Moving))] private bool _big;
+
+    /// <summary>Big, and Windows animates what's in windows (Settings › Accessibility › Animation effects): still otherwise.</summary>
+    public bool Moving => Big && SystemParameters.ClientAreaAnimation;
 }

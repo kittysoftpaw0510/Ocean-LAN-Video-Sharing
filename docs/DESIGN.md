@@ -805,6 +805,10 @@ itself when that PC is back.
   on Messages, on the node in the list and on the tray icon. A message while the window is away: Ocean's own notice
   bottom right, with a reply box, Open and Mute (muted conversations, `%LocalAppData%\Ocean\chat.json`, only count);
   in front but elsewhere: a toast. Nothing pops up during a call (`CallsViewModel.InCall`), the badge still counts.
+  A sticker (one this app has) shows as itself in both: in the notice (its last three lines, `NoticeLine`) the newest
+  sticker at 96 px and moving, as in the conversation, the ones before it 28 px and still; still too when Windows
+  doesn't animate what's in windows (`SystemParameters.ClientAreaAnimation`). In the toast, 64 px and moving, in
+  place of its symbol ("Sent a sticker"). Either stops moving, and lets go of its pictures, when it goes.
 - The Messages window (`Views.ChatWindow`, one at a time): messages on their own, small, beside other work. Opened
   from the Messages page (the button beside New), a docked conversation ("Move to a separate window": it leaves the
   page), the tray menu's Messages (with the unread count), a notice's Open while the window is open, and a shortcut

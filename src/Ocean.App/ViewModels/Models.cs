@@ -463,6 +463,9 @@ public partial class ToastVm : ObservableObject
     public string Kind { get; init; } = "info"; // info | success | warn | error
     public Action? OnClick { get; init; }
     public string? ActionLabel { get; init; }
+    /// <summary>A chat sticker's id (a message that is one): shown moving, 64 px, in place of <see cref="Glyph"/>.</summary>
+    public string? Sticker { get; init; }
+    public bool HasSticker => Sticker is not null;
     public string Glyph => Kind switch { "success" => "", "warn" => "", "error" => "", _ => "" };
 }
 

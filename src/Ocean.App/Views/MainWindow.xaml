@@ -589,7 +589,11 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Glyph}" FontSize="18" Margin="0,2,12,0" VerticalAlignment="Top">
+                                        <!-- a message that is a sticker: the sticker, moving -->
+                                        <c:StickerView Sticker="{Binding Sticker}" Width="64" Height="64" Margin="-4,-4,10,-4" VerticalAlignment="Top"
+                                                       Visibility="{Binding HasSticker, Converter={StaticResource BoolToVis}}"/>
+                                        <TextBlock Text="{Binding Glyph}" FontSize="18" Margin="0,2,12,0" VerticalAlignment="Top"
+                                                   Visibility="{Binding HasSticker, Converter={StaticResource InvBoolToVis}}">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
                                                     <Setter Property="Foreground" Value="{StaticResource Blue}"/>

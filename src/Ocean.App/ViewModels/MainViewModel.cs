@@ -1503,12 +1503,13 @@ public partial class MainViewModel : ObservableObject
     // ------------------------------------------------------------------ toasts
 
 
-    public void Toast(string title, string message, string kind = "info", Action? onClick = null)
+    /// <param name="sticker">A chat sticker's id: shown moving in place of the toast's symbol.</param>
+    public void Toast(string title, string message, string kind = "info", Action? onClick = null, string? sticker = null)
     {
         AppLog.Info("Toast", $"[{kind}] {title}: {message}");
         void Add()
         {
-            var t = new ToastVm { Title = title, Message = message, Kind = kind, OnClick = onClick };
+            var t = new ToastVm { Title = title, Message = message, Kind = kind, OnClick = onClick, Sticker = sticker };
             Toasts.Add(t);
             while (Toasts.Count > 4) Toasts.RemoveAt(0);
             _ = Task.Delay(kind == "error" ? 9000 : 5500).ContinueWith(_ => Application.Current.Dispatcher.InvokeAsync(() => Toasts.Remove(t)));

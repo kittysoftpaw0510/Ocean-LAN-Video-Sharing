@@ -22,10 +22,22 @@
                     <TextBlock Text="Message on Ocean" Style="{StaticResource Dim}" FontSize="11"/>
                 </StackPanel>
             </DockPanel>
+            <!-- the last lines: words, or a sticker as in the conversation (the newest big and moving, those before it small) -->
             <ItemsControl ItemsSource="{Binding Lines}" Margin="42,8,0,0" Focusable="False">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxHeight="58" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,4">
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxHeight="58" TextTrimming="CharacterEllipsis"
+                                       Visibility="{Binding HasSticker, Converter={StaticResource InvBoolToVis}}"/>
+                            <c:StickerView x:Name="Pic" Sticker="{Binding Sticker}" Animate="{Binding Moving}" Width="28" Height="28" HorizontalAlignment="Left"
+                                           Visibility="{Binding HasSticker, Converter={StaticResource BoolToVis}}"/>
+                        </Grid>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Big}" Value="True">
+                                <Setter TargetName="Pic" Property="Width" Value="96"/>
+                                <Setter TargetName="Pic" Property="Height" Value="96"/>
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
