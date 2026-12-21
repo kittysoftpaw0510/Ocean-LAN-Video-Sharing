@@ -454,16 +454,53 @@ public sealed partial class ChatViewModel : ObservableObject
     // ------------------------------------------------------------------ stickers people made (Services.Stickers)
 
     /// <summary>A sticker made from a picture or a GIF the user picks, one of mine now. True when one was added.</summary>
+    /// <summary>
+    /// Stickers of mine made from pictures or GIFs picked (one or many at a time): true if any was added. A picture
+    /// that can't be one is told and the others still go; the service refusing one (mine are full) stops there.
+    /// </summary>
     public async Task<bool> MakeStickerAsync()
     {
-        var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Make a sticker from a picture or a GIF", Filter = StickerMaker.Filter, CheckFileExists = true };
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Make stickers from pictures or GIFs (pick one or several)", Filter = StickerMaker.Filter, CheckFileExists = true, Multiselect = true,
+        };
         // (over the window it was asked from: Ocean's, or the Messages window)
         var owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current?.MainWindow;
-        if (dlg.ShowDialog(owner) != true) return false;
-        var (file, error) = await StickerMaker.MakeAsync(dlg.FileName);
-        if (file is null) { Say("Couldn't make a sticker of it", error ?? "", "error"); return false; }
-        try { return await Stickers.AddAsync(file, System.IO.Path.GetFileNameWithoutExtension(dlg.FileName)) is not null; }
-        catch (Exception ex) { Fail("Couldn't add the sticker", ex); return false; }
+        if (dlg.ShowDialog(owner) != true || dlg.FileNames.Length == 0) return false;
+        var paths = dlg.FileNames;
+        if (paths.Length > 1) Say($"Making {paths.Length} stickers…", "They show under My stickers when they're ready.", "info");
+        var added = 0;
+        var couldnt = new List<string>();
+        string? stopped = null;
+        foreach (var path in paths)
+        {
+            var name = System.IO.Path.GetFileNameWithoutExtension(path);
+            var (file, error) = await StickerMaker.MakeAsync(path);
+            if (file is null) { couldnt.Add($"“{System.IO.Path.GetFileName(path)}”" + (string.IsNullOrEmpty(error) ? "" : $": {error}")); continue; }
+            try { if (await Stickers.AddAsync(file, name, refresh: paths.Length == 1) is not null) added++; }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Chat", $"couldn't add the sticker {name}", ex);
+                stopped = ex.Message;
+                break;
+            }
+        }
+        if (paths.Length > 1 && added > 0) { try { await Stickers.RefreshMineAsync(); } catch (Exception ex) { AppLog.Warn("Chat", "couldn't read my stickers", ex); } }
+
+        // one picked: as before (only a failure is told); several: how it went
+        if (paths.Length == 1)
+        {
+            if (couldnt.Count > 0) Say("Couldn't make a sticker of it", couldnt[0], "error");
+            else if (stopped is not null) Say("Couldn't add the sticker", stopped, "error");
+            return added > 0;
+        }
+        var left = paths.Length - added - couldnt.Count;
+        var notes = new List<string>();
+        if (couldnt.Count > 0) notes.Add((couldnt.Count == 1 ? "Couldn't make one: " : $"Couldn't make {couldnt.Count}: ") + string.Join("; ", couldnt.Take(4)) + (couldnt.Count > 4 ? "; …" : ""));
+        if (stopped is not null) notes.Add($"Stopped with {left} still to add: {stopped}");
+        var title = added == paths.Length ? $"Added {added} stickers" : added == 0 ? "Couldn't add the stickers" : $"Added {added} of {paths.Length} stickers";
+        Say(title, notes.Count > 0 ? string.Join("  ", notes) : "They're in the sticker picker, under My stickers.", added == 0 ? "error" : notes.Count > 0 ? "warn" : "info");
+        return added > 0;
     }
 
     /// <summary>One a message shows becomes one of mine, to send.</summary>

@@ -262,11 +262,12 @@ public static class Stickers
     }
 
     /// <summary>A sticker made here becomes one of mine; its file is shown at once (no round trip).</summary>
-    public static async Task<StickerDto?> AddAsync(byte[] file, string name)
+    /// <param name="refresh">Mine read again after (several added together: once, after the last, with <see cref="RefreshMineAsync"/>).</param>
+    public static async Task<StickerDto?> AddAsync(byte[] file, string name, bool refresh = true)
     {
         if (_api() is not { } api) return null;
         var added = await api.PostBytesAsync<StickerDto>("/api/stickers?name=" + Uri.EscapeDataString(name), file, "application/octet-stream");
-        if (added is not null) { Put(added.Id, file); await RefreshMineAsync(); }
+        if (added is not null) { Put(added.Id, file); if (refresh) await RefreshMineAsync(); }
         return added;
     }
 
