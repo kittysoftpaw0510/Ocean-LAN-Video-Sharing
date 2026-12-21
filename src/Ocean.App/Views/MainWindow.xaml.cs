@@ -25,7 +25,7 @@ public partial class MainWindow : Window, IDialogs
         vm.Screen.Ui = screenUi;
         vm.Record.Ui = screenUi;
         Icon = IconFactory.WindowIcon();
-        Logo.Source = IconFactory.Artwork();
+        Logo.Fallback = IconFactory.Artwork();
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this);
         vm.Player.PropertyChanged += Player_PropertyChanged;
         PreviewKeyDown += OnPreviewKeyDown;

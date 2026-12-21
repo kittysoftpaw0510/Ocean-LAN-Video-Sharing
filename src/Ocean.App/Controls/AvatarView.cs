@@ -27,6 +27,13 @@ public sealed class AvatarView : Grid
         new PropertyMetadata(null, (d, _) => ((AvatarView)d).Refresh()));
     public string? Tip { get => (string?)GetValue(TipProperty); set => SetValue(TipProperty, value); }
 
+    /// <summary>
+    /// Shown as it is, uncropped, in place of the initials when there's no picture (the Ocean mark, say). Unset: initials.
+    /// </summary>
+    public static readonly DependencyProperty FallbackProperty = DependencyProperty.Register(nameof(Fallback), typeof(ImageSource), typeof(AvatarView),
+        new PropertyMetadata(null, (d, _) => ((AvatarView)d).Refresh()));
+    public ImageSource? Fallback { get => (ImageSource?)GetValue(FallbackProperty); set => SetValue(FallbackProperty, value); }
+
     /// <summary>Pixels a side of the big picture: the picture's own size is 192.</summary>
     private const double Big = 160;
     /// <summary>
@@ -41,6 +48,7 @@ public sealed class AvatarView : Grid
     private readonly TextBlock _text = new() { FontWeight = FontWeights.SemiBold, Foreground = Ink, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly Ellipse _photo = new() { Visibility = Visibility.Collapsed };
     private readonly ImageBrush _brush = new() { Stretch = Stretch.UniformToFill };
+    private readonly Image _fallback = new() { Visibility = Visibility.Collapsed };
 
     public AvatarView()
     {
@@ -49,6 +57,7 @@ public sealed class AvatarView : Grid
         RenderOptions.SetBitmapScalingMode(_photo, BitmapScalingMode.HighQuality);
         Children.Add(_circle);
         Children.Add(_photo);
+        Children.Add(_fallback);
         SizeChanged += (_, _) =>
         {
             var d = Math.Min(ActualWidth, ActualHeight);
@@ -69,7 +78,10 @@ public sealed class AvatarView : Grid
         var img = Avatars.Get(PeerId);
         _brush.ImageSource = img;
         _photo.Visibility = img is null ? Visibility.Collapsed : Visibility.Visible;
-        _circle.Visibility = img is null ? Visibility.Visible : Visibility.Hidden;
+        var fallback = img is null ? Fallback : null;
+        _fallback.Source = fallback;
+        _fallback.Visibility = fallback is null ? Visibility.Collapsed : Visibility.Visible;
+        _circle.Visibility = img is null && fallback is null ? Visibility.Visible : Visibility.Hidden;
         // a tip only when there's something to show: none would hide one of what it's in (a row's, say)
         if (IsMine(ToolTip)) ToolTip = img is not null || !string.IsNullOrEmpty(Tip) ? Pending : null;
     }
