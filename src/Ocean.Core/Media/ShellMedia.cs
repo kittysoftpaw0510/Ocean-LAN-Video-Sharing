@@ -50,6 +50,65 @@ public static class ShellMedia
         }
     }
 
+    /// <summary>
+    /// A picture's or a video's preview (for a message): a JPEG at most <paramref name="maxSide"/> pixels a side, never
+    /// larger than the picture the Shell gives, and its pixels; null when Windows has none. A picture without a Shell
+    /// thumbnail (no handler for it here) is read with WPF's decoders instead.
+    /// </summary>
+    public static (byte[] Jpeg, int Width, int Height)? Preview(string path, int maxSide, int quality = 80)
+    {
+        IntPtr hbmp = IntPtr.Zero;
+        try
+        {
+            BitmapSource? source = null;
+            try
+            {
+                var iid = typeof(IShellItemImageFactory).GUID;
+                SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var obj);
+                if (obj is IShellItemImageFactory factory
+                    && factory.GetImage(new SIZE { cx = maxSide, cy = maxSide }, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, out hbmp) == 0 && hbmp != IntPtr.Zero)
+                    source = Imaging.CreateBitmapSourceFromHBitmap(hbmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            }
+            catch { source = null; }
+            if (source is null && MediaKinds.KindOf(path) == MediaKinds.Image) source = Decode(path, maxSide);
+            if (source is null || source.PixelWidth < 1 || source.PixelHeight < 1) return null;
+
+            var scale = Math.Min(1.0, (double)maxSide / Math.Max(source.PixelWidth, source.PixelHeight));
+            if (scale < 0.99) source = new TransformedBitmap(source, new ScaleTransform(scale, scale));
+            if (source.Format != PixelFormats.Bgr24) source = new FormatConvertedBitmap(source, PixelFormats.Bgr24, null, 0);
+            var encoder = new JpegBitmapEncoder { QualityLevel = quality };
+            encoder.Frames.Add(BitmapFrame.Create(source));
+            using var ms = new MemoryStream();
+            encoder.Save(ms);
+            return (ms.ToArray(), source.PixelWidth, source.PixelHeight);
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (hbmp != IntPtr.Zero) DeleteObject(hbmp);
+        }
+    }
+
+    /// <summary>A picture read whole by WPF, brought down to about <paramref name="maxSide"/> as it is decoded.</summary>
+    private static BitmapSource? Decode(string path, int maxSide)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var frame = BitmapDecoder.Create(fs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+        var wide = frame.PixelWidth >= frame.PixelHeight;
+        fs.Position = 0;
+        var img = new BitmapImage();
+        img.BeginInit();
+        img.StreamSource = fs;
+        img.CacheOption = BitmapCacheOption.OnLoad;
+        if (Math.Max(frame.PixelWidth, frame.PixelHeight) > maxSide) { if (wide) img.DecodePixelWidth = maxSide; else img.DecodePixelHeight = maxSide; }
+        img.EndInit();
+        img.Freeze();
+        return img;
+    }
+
     public static Probe ProbeFile(string path)
     {
         try

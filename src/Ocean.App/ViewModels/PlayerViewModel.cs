@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ocean.Core.Media;
 using Ocean.Core.Protocol;
 
 namespace Ocean.App.ViewModels;
@@ -717,6 +718,31 @@ public partial class PlayerViewModel : ObservableObject
         DurationSeconds = (item.Dto.DurationMs ?? 0) / 1000.0;
         ClearLoop();
         SetTracks(item.Dto.Transcripts, $"/api/shares/transcript/{item.Id}/");
+        IsOpen = true;
+        Generation++;
+    }
+
+    /// <summary>
+    /// Plays a file of this PC that is no one's shared video (a message's): no notes, no resume point, no moment to
+    /// share; just the video.
+    /// </summary>
+    public void OpenFile(string path, string title, string subtitle)
+    {
+        LeaveCastForNewVideo();
+        EndLight();
+        Item = null; Peer = null; Url = path; Error = null;
+        _local = null; OnPropertyChanged(nameof(CanShareMoment));
+        Notes = null; NotesOpen = false;
+        _playing = null; _playingPeer = null; StartAt = 0;
+        Services.AppLog.Info("Player", $"play the file {Path.GetFileName(path)}");
+        Title = title;
+        Subtitle = subtitle;
+        IsAudio = MediaKinds.KindOf(path) == MediaKinds.Audio;
+        TakeCover(null, () => null);
+        PositionSeconds = 0;
+        DurationSeconds = 0; // (the video says, once open)
+        ClearLoop();
+        SetTracks(null, "");
         IsOpen = true;
         Generation++;
     }

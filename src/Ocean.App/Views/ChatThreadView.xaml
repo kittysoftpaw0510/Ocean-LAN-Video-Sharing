@@ -176,9 +176,50 @@
                                 </ControlTemplate>
                             </Button.Template>
                         </Button>
+                        <!-- a picture or a video sent as a file: its preview; a click opens the viewer (theirs is downloaded then) -->
+                        <Button Command="{Binding OpenMediaCommand}" Cursor="Hand" Margin="0,2,0,6" HorizontalAlignment="Left" ToolTip="{Binding MediaTip}"
+                                AutomationProperties.Name="{Binding FileName}" Visibility="{Binding HasMedia, Converter={StaticResource BoolToVis}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Grid Width="{Binding MediaWidth}" Height="{Binding MediaHeight}">
+                                        <Border CornerRadius="8" Background="#0B1424"/>
+                                        <TextBlock Text="&#xE8B9;" Style="{StaticResource Icon}" FontSize="26" Foreground="{StaticResource TextDim}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Border CornerRadius="8" RenderOptions.BitmapScalingMode="HighQuality">
+                                            <Border.Background><ImageBrush ImageSource="{Binding MediaPreview}" Stretch="UniformToFill"/></Border.Background>
+                                        </Border>
+                                        <!-- a video: play on it, its length in the corner -->
+                                        <Border x:Name="PlayDisc" Width="46" Height="46" CornerRadius="23" Background="#A6000000" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                Visibility="{Binding IsVideoFile, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="&#xE768;" Style="{StaticResource Icon}" FontSize="17" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0,0,0"/>
+                                        </Border>
+                                        <Border Background="#B3000000" CornerRadius="4" Padding="5,1,5,2" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                Visibility="{Binding MediaDuration.Length, Converter={StaticResource CountToVis}}">
+                                            <TextBlock Text="{Binding MediaDuration}" FontSize="11" Foreground="White"/>
+                                        </Border>
+                                        <!-- theirs not here yet: its size (a click downloads it); coming: how far -->
+                                        <Border Background="#B3000000" CornerRadius="10" Padding="7,2,8,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                Visibility="{Binding HasMediaBadge, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="10" Foreground="White" VerticalAlignment="Center" Margin="0,1,5,0"/>
+                                                <TextBlock Text="{Binding MediaBadge}" FontSize="11" Foreground="White"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <ProgressBar Value="{Binding FilePercent, Mode=OneWay}" Maximum="100" Height="3" Margin="10,0,10,8" VerticalAlignment="Bottom"
+                                                     Visibility="{Binding FileShowBar, Converter={StaticResource BoolToVis}}"/>
+                                        <Border x:Name="Outline" CornerRadius="8" BorderBrush="{StaticResource Border}" BorderThickness="1" IsHitTestVisible="False"/>
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Outline" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                            <Setter TargetName="PlayDisc" Property="Background" Value="#E62DD4BF"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
                         <!-- a file: theirs comes from their PC with Download (then Open), mine stays where it is on this PC -->
                         <Border Background="{StaticResource Bg0}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="8" Width="236" Padding="10,9,10,10" Margin="0,2,0,6"
-                                HorizontalAlignment="Left" ToolTip="{Binding FileTip}" Visibility="{Binding HasFile, Converter={StaticResource BoolToVis}}">
+                                HorizontalAlignment="Left" ToolTip="{Binding FileTip}" Visibility="{Binding HasFileCard, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <DockPanel>
                                     <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#0B1424" Margin="0,0,10,0">

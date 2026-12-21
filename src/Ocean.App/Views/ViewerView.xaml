@@ -63,6 +63,8 @@
                     </Button>
                     <Button Style="{StaticResource BarBtn}" Content="&#xE8A3;" Click="ZoomIn_Click" ToolTip="Larger (+, Ctrl+wheel)" AutomationProperties.Name="Zoom in"/>
                     <Border Width="1" Height="18" Background="#26FFFFFF" Margin="6,0"/>
+                    <Button Style="{StaticResource BarBtn}" Content="&#xE838;" Command="{Binding RevealCommand}" ToolTip="Show in folder" AutomationProperties.Name="Show in folder"
+                            Visibility="{Binding CanReveal, Converter={StaticResource BoolToVis}}"/>
                     <Button Style="{StaticResource BarBtn}" Content="&#xE896;" Command="{Binding DownloadCommand}" ToolTip="Download" AutomationProperties.Name="Download"
                             Visibility="{Binding CanDownload, Converter={StaticResource BoolToVis}}"/>
                     <Button Style="{StaticResource BarBtn}" Content="&#xE8BB;" FontSize="12" Command="{Binding CloseCommand}" ToolTip="Close (Esc)" AutomationProperties.Name="Close"/>
@@ -89,6 +91,14 @@
                         ToolTip="Previous picture (←)" AutomationProperties.Name="Previous picture" Visibility="{Binding HasMany, Converter={StaticResource BoolToVis}}" x:Name="PrevButton"/>
                 <Button Style="{StaticResource SideBtn}" Content="&#xE76C;" HorizontalAlignment="Right" Margin="0,0,18,0" Command="{Binding NextCommand}"
                         ToolTip="Next picture (→)" AutomationProperties.Name="Next picture" Visibility="{Binding HasMany, Converter={StaticResource BoolToVis}}" x:Name="NextButton"/>
+                <!-- a message's file on its way here (downloading): how far, over its preview -->
+                <Border Background="#E60F1626" CornerRadius="14" Padding="14,6,14,7" Margin="0,0,0,28" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                        BorderBrush="#33FFFFFF" BorderThickness="1" IsHitTestVisible="False" Visibility="{Binding Status, Converter={StaticResource NullToVis}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="12" Foreground="#5EEAD4" VerticalAlignment="Center" Margin="0,1,8,0"/>
+                        <TextBlock Text="{Binding Status}" Foreground="#E8EEF8" FontSize="12.5"/>
+                    </StackPanel>
+                </Border>
             </Grid>
             <!-- a PDF: every page, drawn when it comes into view at exactly the pixels it takes on the screen (sharp at any zoom) -->
             <ScrollViewer x:Name="PdfScroll" Visibility="{Binding IsPdf, Converter={StaticResource BoolToVis}}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
@@ -138,6 +148,7 @@
                     <TextBlock Text="{Binding Error}" Foreground="#E8EEF8" TextWrapping="Wrap" TextAlignment="Center" Margin="0,12,0,0"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
                         <Button Style="{StaticResource BtnPrimary}" Content="Download" Command="{Binding DownloadCommand}" Margin="0,0,8,0" Visibility="{Binding CanDownload, Converter={StaticResource BoolToVis}}"/>
+                        <Button Style="{StaticResource BtnPrimary}" Content="Try again" Command="{Binding RetryCommand}" Margin="0,0,8,0" Visibility="{Binding CanRetry, Converter={StaticResource BoolToVis}}"/>
                         <Button Style="{StaticResource BtnGhost}" Content="Close" Command="{Binding CloseCommand}"/>
                     </StackPanel>
                 </StackPanel>

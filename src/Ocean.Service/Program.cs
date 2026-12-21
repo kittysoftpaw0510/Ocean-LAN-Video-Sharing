@@ -100,6 +100,7 @@ builder.Services.AddSingleton<Ocean.Service.Peers.ReadAhead>();
 builder.Services.AddSingleton<Ocean.Service.Social.Ratings>();
 builder.Services.AddSingleton<Ocean.Service.Social.Notes>();
 builder.Services.AddSingleton<Ocean.Service.Social.StickerStore>();
+builder.Services.AddSingleton<Ocean.Service.Social.ChatPreviews>();
 builder.Services.AddSingleton<Ocean.Service.Social.Chat>();
 builder.Services.AddSingleton<Ocean.Service.Social.MyVotes>();
 builder.Services.AddSingleton<Ocean.Service.Social.TopList>();

@@ -183,12 +183,21 @@ public static class LocalApi
         g.MapGet("/chat", (Social.Chat chat) => Results.Json(chat.Conversations(), Json.Options));
         g.MapGet("/chat/{peerId}", (string peerId, string? before, int? limit, Social.Chat chat) =>
             Results.Json(chat.Messages(peerId, before, limit ?? 100), Json.Options));
-        g.MapPost("/chat/{peerId}", async (string peerId, HttpContext ctx, Social.Chat chat) =>
+        g.MapPost("/chat/{peerId}", async (string peerId, HttpContext ctx, Social.Chat chat, Social.ChatPreviews previews) =>
         {
             var send = await ctx.Request.ReadFromJsonAsync<ChatSendDto>(Json.Options, ctx.RequestAborted);
             if (send is null) return Results.BadRequest();
-            return chat.Send(peerId, send, out var error) is { } msg ? Results.Json(msg, Json.Options)
+            // a picture or a video goes with its preview, made first (it travels inside the message)
+            var preview = !string.IsNullOrWhiteSpace(send.FilePath) ? await previews.MakeAsync(send.FilePath, ctx.RequestAborted) : null;
+            return chat.Send(peerId, send, preview, out var error) is { } msg ? Results.Json(msg, Json.Options)
                 : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 400);
+        });
+        // a picture's or a video's preview in a message, by its hash (Social.ChatPreviews)
+        g.MapGet("/chat/preview/{hash}", (string hash, HttpContext ctx, Social.ChatPreviews previews) =>
+        {
+            if (previews.PathOf(hash) is not { } path) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+            return Results.File(path, "image/jpeg");
         });
         g.MapPost("/chat/{peerId}/read", (string peerId, Social.Chat chat) => { chat.MarkRead(peerId); return Results.NoContent(); });
         // my reaction to a message (an emoji; none: taken back)

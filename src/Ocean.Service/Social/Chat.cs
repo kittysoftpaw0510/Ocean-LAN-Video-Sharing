@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Ocean.Core;
 using Ocean.Core.Crypto;
+using Ocean.Core.Media;
 using Ocean.Core.Protocol;
 using Ocean.Service.Discovery;
 using Ocean.Service.Peers;
@@ -62,6 +63,7 @@ public sealed class Chat : IDisposable
     private readonly PeerService _peers;
     private readonly ConfigStore _config;
     private readonly StickerStore _stickers;
+    private readonly ChatPreviews _previews;
     private readonly EventHub _events;
     private readonly NodeIdentity _me;
     private readonly ILogger<Chat> _log;
@@ -77,12 +79,13 @@ public sealed class Chat : IDisposable
     private readonly Timer _save;
     private readonly Timer _retry;
 
-    public Chat(PeerRegistry registry, PeerClient client, PeerService peers, ConfigStore config, StickerStore stickers, EventHub events, NodeIdentity me, ILogger<Chat> log)
+    public Chat(PeerRegistry registry, PeerClient client, PeerService peers, ConfigStore config, StickerStore stickers, ChatPreviews previews, EventHub events, NodeIdentity me, ILogger<Chat> log)
     {
-        _registry = registry; _client = client; _peers = peers; _config = config; _stickers = stickers; _events = events; _me = me; _log = log;
+        _registry = registry; _client = client; _peers = peers; _config = config; _stickers = stickers; _previews = previews; _events = events; _me = me; _log = log;
         _dir = Path.Combine(OceanDefaults.DataDir, "chat");
         Directory.CreateDirectory(_dir);
         Load();
+        PrunePreviews();
         _save = new Timer(_ => Flush(), null, _dirty.Count > 0 ? 1000 : Timeout.Infinite, Timeout.Infinite);
         // what couldn't go (no answer, a refusal) is tried again now and then; a PC coming back is not waited for
         _retry = new Timer(_ => RetryAll(), null, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1));
@@ -154,8 +157,19 @@ public sealed class Chat : IDisposable
         // only a name: never a folder of the other PC's
         var name = Path.GetFileName(f.Name.Replace('/', '\\')).Trim();
         if (name.Length == 0) return null;
-        return new ChatFileDto { Name = name.Length > 260 ? name[..260] : name, Size = Math.Max(0, f.Size) };
+        // a picture or a video with its preview: shown as such (the preview itself is checked where it comes in)
+        var media = f.Kind is MediaKinds.Image or MediaKinds.Video && ChatPreview.IsHash(f.Preview)
+                    && f.Width is > 0 and <= ChatPreview.MaxSide && f.Height is > 0 and <= ChatPreview.MaxSide;
+        return new ChatFileDto
+        {
+            Name = name.Length > 260 ? name[..260] : name, Size = Math.Max(0, f.Size),
+            Kind = media ? f.Kind : null, Preview = media ? f.Preview : null, Width = media ? f.Width : null, Height = media ? f.Height : null,
+            DurationMs = media && f.Kind == MediaKinds.Video && f.DurationMs is > 0 ? f.DurationMs : null,
+        };
     }
+
+    /// <summary>A file card without its preview (the preview isn't here to show).</summary>
+    private static ChatFileDto Plain(ChatFileDto f) => new() { Name = f.Name, Size = f.Size };
 
     private static ChatScreenDto? CleanScreen(ChatScreenDto? s)
     {
@@ -186,15 +200,18 @@ public sealed class Chat : IDisposable
         var text = m.Text.ReplaceLineEndings(" ").Trim();
         if (text.Length == 0)
             text = m.Video is { } v ? "Video: " + v.Name
-                : m.File is { } f ? "File: " + f.Name
+                : m.File is { } f ? (f.Preview is null ? "File: " : f.Kind == MediaKinds.Image ? "Picture: " : f.Kind == MediaKinds.Video ? "Video: " : "File: ") + f.Name
                 : m.Screen is { } sc ? "Screen" + (sc.Title.Length > 0 ? ": " + sc.Title : "")
                 : m.Sticker is not null ? "Sticker" : "";
         if (text.Length > ChatLimits.ReplyTextLength) text = text[..ChatLimits.ReplyTextLength].TrimEnd() + "…";
         return new ChatReplyDto { Id = m.Id, Mine = m.Mine, Text = text, Sticker = m.Sticker };
     }
 
-    /// <summary>I write to <paramref name="peerId"/>: kept here, shown at once, delivered now or when that PC can take it.</summary>
-    public ChatMessageDto? Send(string peerId, ChatSendDto send, out string? error)
+    /// <summary>
+    /// I write to <paramref name="peerId"/>: kept here, shown at once, delivered now or when that PC can take it.
+    /// <paramref name="preview"/>: the file's, made from it (<see cref="ChatPreviews.MakeAsync"/>), for a picture or a video.
+    /// </summary>
+    public ChatMessageDto? Send(string peerId, ChatSendDto send, ChatPreviews.Made? preview, out string? error)
     {
         error = null;
         var text = Clean(send.Text);
@@ -214,6 +231,11 @@ public sealed class Chat : IDisposable
                 var fi = new FileInfo(send.FilePath);
                 if (!fi.Exists) { error = Directory.Exists(send.FilePath) ? "Pick a file, not a folder." : "That file isn't there any more."; return null; }
                 file = new ChatFileDto { Name = fi.Name, Size = fi.Length };
+                if (preview is not null)
+                {
+                    file.Kind = preview.Kind; file.Preview = preview.Hash; file.Width = preview.Width; file.Height = preview.Height;
+                    file.DurationMs = preview.DurationMs;
+                }
                 filePath = fi.FullName;
             }
             catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
@@ -305,6 +327,7 @@ public sealed class Chat : IDisposable
             Dirty(peerId);
         }
         _log.LogInformation("chat: cleared a conversation ({Count} messages, {Dropped} not sent)", count, dropped);
+        PrunePreviews();
         _events.Publish("chatCleared", new ChatEventDto { PeerId = peerId, Unread = UnreadTotal() });
         return true;
     }
@@ -324,6 +347,7 @@ public sealed class Chat : IDisposable
             Dirty(peerId);
         }
         _log.LogInformation("chat: a waiting message taken back");
+        PrunePreviews();
         _events.Publish("chatRemoved", new ChatEventDto { PeerId = peerId, Ids = new() { id }, Unread = UnreadTotal() });
         error = null;
         return true;
@@ -338,6 +362,7 @@ public sealed class Chat : IDisposable
             _dirty.Remove(peerId);
         }
         try { File.Delete(PathOf(peerId)); } catch (Exception ex) { _log.LogWarning(ex, "chat: delete failed"); }
+        PrunePreviews();
         _events.Publish("chatRead", new ChatEventDto { PeerId = peerId, Unread = UnreadTotal() });
         return true;
     }
@@ -394,6 +419,9 @@ public sealed class Chat : IDisposable
         var text = Clean(wire.Text);
         var video = CleanVideo(wire.Video);
         var file = CleanFile(wire.File);
+        // its preview comes inside it: kept when it is the one the file names, else the file shows as a card
+        if (file?.Preview is { } want && !(ChatPreview.LooksRight(wire.Preview) && ChatPreview.Hash(wire.Preview!) == want && _previews.Put(wire.Preview) == want))
+            file = Plain(file);
         var screen = CleanScreen(wire.Screen);
         var sticker = CleanSticker(wire.Sticker);
         if (wire.Id.Length is 0 or > 64) { error = "bad id"; return false; }
@@ -494,6 +522,14 @@ public sealed class Chat : IDisposable
     {
         lock (_lock)
             return _convs.TryGetValue(peerId, out var c) ? c.Messages.FirstOrDefault(m => !m.Mine && m.Id == messageId)?.File : null;
+    }
+
+    /// <summary>The previews no message kept here shows any more go (in the background).</summary>
+    private void PrunePreviews()
+    {
+        List<string> keep;
+        lock (_lock) keep = _convs.Values.SelectMany(c => c.Messages).Select(m => m.File?.Preview).OfType<string>().Distinct().ToList();
+        _ = Task.Run(() => _previews.Prune(keep));
     }
 
     /// <summary>The name of the PC a conversation is with, as last known.</summary>
@@ -621,9 +657,12 @@ public sealed class Chat : IDisposable
             // a file, a screen or a sticker goes where only an Ocean that shows them answers (an older one: 404, as without
             // chat); a sticker someone made, where only one that fetches it does
             using var req = _client.Build(peer, HttpMethod.Post, StickerFile.IsId(m.Sticker) ? "/p/chat/custom" : HasCard(m) ? "/p/chat/card" : "/p/chat");
+            // a picture's or a video's preview goes inside (gone from here: the file goes as a card)
+            var preview = m.File?.Preview is { } hash ? _previews.Read(hash) : null;
+            var file = m.File is { Preview: not null } f && preview is null ? Plain(f) : m.File;
             req.Content = JsonContent.Create(new ChatWireDto
             {
-                Id = m.Id, Text = m.Text, SentAt = m.SentAt, Video = m.Video, File = m.File, Screen = m.Screen, Sticker = m.Sticker, ReplyTo = m.ReplyTo,
+                Id = m.Id, Text = m.Text, SentAt = m.SentAt, Video = m.Video, File = file, Preview = preview, Screen = m.Screen, Sticker = m.Sticker, ReplyTo = m.ReplyTo,
             }, options: Json.Options);
             using var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token);
             if (resp.IsSuccessStatusCode) return (true, "");

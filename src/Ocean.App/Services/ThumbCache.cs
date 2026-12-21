@@ -14,9 +14,10 @@ public sealed class ThumbCache
 
     public ThumbCache(ApiClient api) { _api = api; }
 
-    public Task<BitmapImage?> GetAsync(string path)
+    /// <summary><paramref name="decodeWidth"/>: pixels wide it is kept at (0: as it is, for pictures already small).</summary>
+    public Task<BitmapImage?> GetAsync(string path, int decodeWidth = 320)
     {
-        var lazy = _cache.GetOrAdd(path, p => new Lazy<Task<BitmapImage?>>(() => LoadAsync(p)));
+        var lazy = _cache.GetOrAdd(path, p => new Lazy<Task<BitmapImage?>>(() => LoadAsync(p, decodeWidth)));
         if (lazy.IsValueCreated == false) _order.Enqueue(path);
         Trim();
         return lazy.Value;
@@ -24,7 +25,7 @@ public sealed class ThumbCache
 
     public void Forget(string path) => _cache.TryRemove(path, out _);
 
-    private async Task<BitmapImage?> LoadAsync(string path)
+    private async Task<BitmapImage?> LoadAsync(string path, int decodeWidth)
     {
         await _gate.WaitAsync();
         try
@@ -34,7 +35,7 @@ public sealed class ThumbCache
             var img = new BitmapImage();
             img.BeginInit();
             img.CacheOption = BitmapCacheOption.OnLoad;
-            img.DecodePixelWidth = 320;
+            if (decodeWidth > 0) img.DecodePixelWidth = decodeWidth;
             img.StreamSource = new MemoryStream(bytes);
             img.EndInit();
             img.Freeze();

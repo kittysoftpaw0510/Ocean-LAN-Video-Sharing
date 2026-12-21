@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ocean.App.Services;
 using Ocean.Core;
+using Ocean.Core.Media;
 using Ocean.Core.Protocol;
 
 namespace Ocean.App.ViewModels;
@@ -265,7 +266,7 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         var text = m.Text.ReplaceLineEndings(" ");
         var card = m.Video is { } v ? (v.AtSeconds is { } at ? $"▶ {Format.Duration(TimeSpan.FromSeconds(at))} in {v.Name}" : $"▶ {v.Name}")
-            : m.File is { } f ? $"File: {f.Name}"
+            : m.File is { } f ? $"{FileWord(f)}: {f.Name}"
             : m.Screen is { } s ? (m.Mine ? "Shared my screen" : "Shares their screen") + (s.Title.Length > 0 ? $": {s.Title}" : "")
             : m.Sticker is { } st ? ("Sticker " + Stickers.EmojiOf(st)).TrimEnd()
             : null;
@@ -328,6 +329,39 @@ public sealed partial class ChatViewModel : ObservableObject
 
     /// <summary>How the other person of a conversation is called.</summary>
     public string LabelOf(string peerId) => Conv(peerId).Label;
+
+    /// <summary>What a file in a message is called in a line of it: a picture or a video shown by its preview, else a file.</summary>
+    public static string FileWord(ChatFileDto f) => f.Preview is null ? "File" : f.Kind == MediaKinds.Image ? "Picture" : f.Kind == MediaKinds.Video ? "Video" : "File";
+
+    /// <summary>
+    /// A picture or a video of a message, clicked: the viewer over the window (←/→ through the conversation's pictures),
+    /// a video in the player. Theirs that isn't here is downloaded first (the viewer shows its preview meanwhile).
+    /// </summary>
+    public void OpenMedia(ChatMessageVm m)
+    {
+        if (m.File is not { } f || !m.HasMedia) return;
+        if (m.IsVideoFile)
+        {
+            void Play(string path) => _main.Player.OpenFile(path, f.Name, MediaSubtitle(m));
+            if (m.LocalFile is { } here) { Play(here); return; }
+            _main.Viewer.OpenImages(new[] { MediaEntry(m) with { Play = Play } }, 0);
+            return;
+        }
+        var pictures = (_threads.TryGetValue(m.PeerId, out var t) ? t.Messages.Where(x => x.HasMedia && !x.IsVideoFile).ToList() : new List<ChatMessageVm>());
+        if (!pictures.Contains(m)) pictures = new List<ChatMessageVm> { m };
+        _main.Viewer.OpenImages(pictures.Select(MediaEntry).ToList(), pictures.IndexOf(m));
+    }
+
+    private string MediaSubtitle(ChatMessageVm m) =>
+        $"{(m.Mine ? "You" : LabelOf(m.PeerId))}  ·  {m.SentAt.ToLocalTime():g}" + (m.File is { } f ? $"  ·  {Format.Bytes(f.Size)}" : "");
+
+    /// <summary>A picture of a message for the viewer: from its file when it's here, else once downloaded (never fetched ahead).</summary>
+    private ViewerEntry MediaEntry(ChatMessageVm m)
+    {
+        var here = m.LocalFile;
+        return new ViewerEntry(m.FileName, here ?? "chat:" + m.PeerId + "/" + m.Id, Local: true, MediaSubtitle(m), MediaKinds.Image,
+            Preview: () => m.MediaPreview, Arrive: here is null ? m.ArriveAsync : null, Reveal: () => m.RevealFileCommand.Execute(null));
+    }
 
     public ChatThreadVm Thread(string peerId)
     {
@@ -1137,6 +1171,7 @@ public sealed partial class ChatMessageVm : ObservableObject
         _myReaction = dto.MyReaction; _theirReaction = dto.TheirReaction;
         if (Video is not null) _ = LoadThumbAsync();
         if (File is not null && !Mine) RefreshFile();
+        if (HasMedia) _ = LoadMediaPreviewAsync();
     }
 
     public void Apply(ChatMessageDto dto)
@@ -1165,7 +1200,7 @@ public sealed partial class ChatMessageVm : ObservableObject
             var t = Text.ReplaceLineEndings(" ").Trim();
             if (t.Length > 0) return t;
             return Video is { } v ? "Video: " + v.Name
-                : File is { } f ? "File: " + f.Name
+                : File is { } f ? ChatViewModel.FileWord(f) + ": " + f.Name
                 : Screen is { } s ? "Screen" + (s.Title.Length > 0 ? ": " + s.Title : "")
                 : Sticker is not null ? "Sticker" : "";
         }
@@ -1366,7 +1401,8 @@ public sealed partial class ChatMessageVm : ObservableObject
 
     private void FileChanged()
     {
-        foreach (var p in new[] { nameof(FileJob), nameof(FileCanDownload), nameof(FileComing), nameof(FileHere), nameof(FileShowBar), nameof(FilePercent), nameof(FileLine) })
+        foreach (var p in new[] { nameof(FileJob), nameof(FileCanDownload), nameof(FileComing), nameof(FileHere), nameof(FileShowBar), nameof(FilePercent), nameof(FileLine),
+                                  nameof(MediaBadge), nameof(HasMediaBadge), nameof(MediaTip) })
             OnPropertyChanged(p);
     }
 
@@ -1392,6 +1428,40 @@ public sealed partial class ChatMessageVm : ObservableObject
     }
 
     private string? FileOnThisPc => Mine ? FilePath : _fileJob is { IsDone: true } j ? j.Destination : null;
+    /// <summary>The file, when it's on this PC now (mine where it was, theirs downloaded).</summary>
+    public string? LocalFile => FileOnThisPc is { } path && System.IO.File.Exists(path) ? path : null;
+
+    /// <summary>
+    /// The file on this PC: at once when it's here, else once its download is done (asked for now, unless it is under
+    /// way). Its progress, as the card says it, goes to <paramref name="progress"/>. Throws an IOException saying why
+    /// when it can't be had.
+    /// </summary>
+    public async Task<string> ArriveAsync(IProgress<string> progress, CancellationToken ct)
+    {
+        if (LocalFile is { } here) return here;
+        if (Mine) throw new System.IO.IOException($"“{FileName}” was moved or deleted on this PC.");
+        if (FileCanDownload) await DownloadFile();
+        if (_fileJob is null) throw new System.IO.IOException($"“{FileName}” couldn't be downloaded.");
+        var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Check()
+        {
+            if (LocalFile is { } path) done.TrySetResult(path);
+            else if (_fileJob is not { IsActive: true })
+                done.TrySetException(new System.IO.IOException(_fileJob is { IsDone: true }
+                    ? $"“{FileName}” was downloaded, then moved or deleted on this PC."
+                    : $"“{FileName}” couldn't be downloaded: {_fileJob?.StatusText ?? "it didn't start"}."));
+            else progress.Report(FileLine);
+        }
+        void OnChanged(object? s, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(FileLine)) Check(); }
+        PropertyChanged += OnChanged;
+        try
+        {
+            using var stop = ct.Register(() => done.TrySetCanceled(ct));
+            Check();
+            return await done.Task;
+        }
+        finally { PropertyChanged -= OnChanged; }
+    }
 
     [RelayCommand]
     private void OpenFile()
@@ -1408,6 +1478,40 @@ public sealed partial class ChatMessageVm : ObservableObject
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
         catch { }
     }
+
+    // ------------------------------------------------------------------ a picture or a video: its preview; a click, the viewer
+
+    /// <summary>A picture or a video with a preview: shown by it (a click opens the viewer), not as a file card.</summary>
+    public bool HasMedia => File is { Preview: not null, Kind: MediaKinds.Image or MediaKinds.Video };
+    public bool HasFileCard => File is not null && !HasMedia;
+    public bool IsVideoFile => HasMedia && File!.Kind == MediaKinds.Video;
+    [ObservableProperty] private BitmapImage? _mediaPreview;
+
+    private const double MediaMaxWidth = 300, MediaMaxHeight = 320, MediaMinWidth = 120, MediaMinHeight = 80;
+    /// <summary>The preview's size in the message: its own shape within 300 × 320 (a small one at most twice its pixels).</summary>
+    public double MediaWidth => MediaSize().W;
+    public double MediaHeight => MediaSize().H;
+    private (double W, double H) MediaSize()
+    {
+        double w = File?.Width ?? 4, h = File?.Height ?? 3;
+        var scale = Math.Min(2, Math.Min(MediaMaxWidth / w, MediaMaxHeight / h));
+        return (Math.Clamp(Math.Round(w * scale), MediaMinWidth, MediaMaxWidth), Math.Clamp(Math.Round(h * scale), MediaMinHeight, MediaMaxHeight));
+    }
+    public string MediaDuration => IsVideoFile && File!.DurationMs is { } ms and > 0 ? Format.Duration(ms) : "";
+    /// <summary>On the preview's corner: theirs not here yet, its size (a click downloads it); coming, how far.</summary>
+    public string MediaBadge => !HasMedia || Mine || FileHere ? ""
+        : FileComing ? (FileShowBar ? $"{FilePercent:0} %" : "Waiting…")
+        : Format.Bytes(File!.Size);
+    public bool HasMediaBadge => MediaBadge.Length > 0;
+    public string MediaTip => $"{FileName}\n{FileLine}";
+
+    private async Task LoadMediaPreviewAsync()
+    {
+        try { MediaPreview = await _main.Thumbs.GetAsync($"/api/chat/preview/{File!.Preview}", decodeWidth: 0); }
+        catch { /* the frame shows without it */ }
+    }
+
+    [RelayCommand] private void OpenMedia() => _chat.OpenMedia(this);
 
     // ------------------------------------------------------------------ a screen: mine while I share it, theirs to watch
 

@@ -9,8 +9,14 @@ using Windows.Data.Pdf;
 
 namespace Ocean.App.ViewModels;
 
-/// <summary>A picture, a PDF or a text to show: from another PC (its stream link) or from this one (its path).</summary>
-public sealed record ViewerEntry(string Name, string Source, bool Local, string Subtitle, string Kind, Func<BitmapImage?>? Preview = null, Action? Download = null);
+/// <summary>
+/// A picture, a PDF or a text to show: from another PC (its stream link) or from this one (its path).
+/// <paramref name="Arrive"/>: a file that comes to this PC first (a message's, downloaded): its path once it's here,
+/// its progress meanwhile (<see cref="Source"/> is then only its name for the viewer, and it is never fetched ahead).
+/// <paramref name="Reveal"/>: Show in folder. <paramref name="Play"/>: a video, given to the player once it's here.
+/// </summary>
+public sealed record ViewerEntry(string Name, string Source, bool Local, string Subtitle, string Kind, Func<BitmapImage?>? Preview = null, Action? Download = null,
+    Func<IProgress<string>, CancellationToken, Task<string>>? Arrive = null, Action? Reveal = null, Action<string>? Play = null);
 
 /// <summary>
 /// The built-in viewer for pictures, PDFs and texts (videos and music go to the player). Pictures: fit to the window, zoom,
@@ -36,10 +42,12 @@ public sealed partial class ViewerViewModel : ObservableObject
     [ObservableProperty] private string _title = "";
     [ObservableProperty] private string _subtitle = "";
     [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] private string? _error;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanRetry))] private string? _error;
+    /// <summary>How the file that comes first is coming ("Downloading 40 %…"), over its preview.</summary>
+    [ObservableProperty] private string? _status;
     // a picture
     [ObservableProperty] private int _index;
-    [ObservableProperty] private BitmapSource? _image;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanReveal))] private BitmapSource? _image;
     /// <summary>The small preview, shown at once while the picture itself comes.</summary>
     [ObservableProperty] private BitmapImage? _preview;
     // a PDF
@@ -64,6 +72,10 @@ public sealed partial class ViewerViewModel : ObservableObject
     public bool HasMany => IsImage && _entries.Count > 1;
     public string Position => HasMany ? $"{Index + 1} / {_entries.Count}" : "";
     public bool CanDownload => Current?.Download is not null;
+    /// <summary>Show in folder: a message's picture, once it's here and shown.</summary>
+    public bool CanReveal => Current?.Reveal is not null && Image is not null;
+    /// <summary>A file that comes first and couldn't: tried again.</summary>
+    public bool CanRetry => Error is not null && Current?.Arrive is not null;
     private ViewerEntry? Current => Index >= 0 && Index < _entries.Count ? _entries[Index] : null;
 
     partial void OnKindChanged(string value)
@@ -74,7 +86,10 @@ public sealed partial class ViewerViewModel : ObservableObject
     [RelayCommand] private void ToggleWrap() => Wrap = !Wrap;
     [RelayCommand] private void OpenSearch() { if (CanSearch) IsSearchOpen = true; }
     [RelayCommand] private void CloseSearch() { IsSearchOpen = false; SearchQuery = ""; SearchStatus = ""; }
-    partial void OnIndexChanged(int value) { OnPropertyChanged(nameof(Position)); OnPropertyChanged(nameof(CanDownload)); }
+    partial void OnIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(Position)); OnPropertyChanged(nameof(CanDownload)); OnPropertyChanged(nameof(CanReveal)); OnPropertyChanged(nameof(CanRetry));
+    }
 
     /// <summary>Pictures: <paramref name="entries"/> are the pictures of the folder (in its order), the one at <paramref name="index"/> first.</summary>
     public void OpenImages(IReadOnlyList<ViewerEntry> entries, int index)
@@ -117,7 +132,7 @@ public sealed partial class ViewerViewModel : ObservableObject
     {
         _cts.Cancel(); _cts = new CancellationTokenSource();
         _ahead.Clear();
-        Image = null; Preview = null; Pdf = null; PdfPath = null; TextContent = null; Error = null; PageText = "";
+        Image = null; Preview = null; Pdf = null; PdfPath = null; TextContent = null; Error = null; PageText = ""; Status = null; IsLoading = false;
         IsSearchOpen = false; SearchQuery = ""; SearchStatus = "";
     }
 
@@ -127,6 +142,14 @@ public sealed partial class ViewerViewModel : ObservableObject
     [RelayCommand] private void Next() { if (IsImage && Index + 1 < _entries.Count) { Index++; _ = ShowAsync(); } }
     [RelayCommand] private void Previous() { if (IsImage && Index > 0) { Index--; _ = ShowAsync(); } }
     [RelayCommand] private void Download() => Current?.Download?.Invoke();
+    [RelayCommand] private void Reveal() => Current?.Reveal?.Invoke();
+    [RelayCommand]
+    private void Retry()
+    {
+        if (Current is not { Arrive: not null } e) return;
+        _ahead.Remove(e.Source);
+        _ = ShowAsync();
+    }
 
     // ------------------------------------------------------------------ pictures
 
@@ -134,17 +157,27 @@ public sealed partial class ViewerViewModel : ObservableObject
     {
         if (Current is not { } e) return;
         var ct = _cts.Token;
-        Title = e.Name; Subtitle = e.Subtitle; Error = null;
+        Title = e.Name; Subtitle = e.Subtitle; Error = null; Status = null;
         Preview = e.Preview?.Invoke();
         Image = null;
         IsLoading = true;
         try
         {
+            if (e.Play is { } play)
+            {
+                // a video: here first (downloaded, its preview shown meanwhile), then in the player
+                var path = e.Arrive is { } arrive ? await arrive(Progress(e), ct) : e.Source;
+                if (ct.IsCancellationRequested || !ReferenceEquals(Current, e)) return;
+                Close();
+                play(path);
+                return;
+            }
             var img = await Fetch(e);
             if (ct.IsCancellationRequested || !ReferenceEquals(Current, e)) return;
             Image = img;
             // the neighbours, ahead of the next ←/→
-            foreach (var i in new[] { Index + 1, Index - 1 }) if (i >= 0 && i < _entries.Count) _ = Fetch(_entries[i]);
+            // (not one that comes first: that would download it unasked)
+            foreach (var i in new[] { Index + 1, Index - 1 }) if (i >= 0 && i < _entries.Count && _entries[i].Arrive is null) _ = Fetch(_entries[i]);
             foreach (var key in _ahead.Keys.ToList())
                 if (!_entries.Skip(Math.Max(0, Index - 2)).Take(5).Any(x => x.Source == key)) _ahead.Remove(key);
         }
@@ -152,22 +185,33 @@ public sealed partial class ViewerViewModel : ObservableObject
         {
             if (!ReferenceEquals(Current, e)) return;
             _ahead.Remove(e.Source);
-            Error = CantShow(e, ex);
+            // (a file that couldn't come says why itself)
+            Error = e.Arrive is not null && ex.GetType() == typeof(IOException) ? ex.Message : CantShow(e, ex);
             AppLog.Info("Viewer", $"picture {e.Name}: {ex.Message}");
         }
-        finally { if (ReferenceEquals(Current, e)) IsLoading = false; }
+        finally { if (ReferenceEquals(Current, e)) { IsLoading = false; Status = null; } }
     }
+
+    /// <summary>How the file of <paramref name="e"/> comes, shown while it's the one in view.</summary>
+    private IProgress<string> Progress(ViewerEntry e) => new Progress<string>(s => { if (ReferenceEquals(Current, e)) Status = s; });
 
     private Task<BitmapSource> Fetch(ViewerEntry e)
     {
         if (_ahead.TryGetValue(e.Source, out var t)) return t;
-        t = Task.Run(async () =>
+        t = e.Arrive is { } arrive ? FetchArriving(e, arrive) : Task.Run(async () =>
         {
             var bytes = e.Local ? await File.ReadAllBytesAsync(e.Source) : await Http.GetByteArrayAsync(e.Source);
             return Decode(bytes);
         });
         _ahead[e.Source] = t;
         return t;
+    }
+
+    /// <summary>A file that comes to this PC first: read once it's here.</summary>
+    private async Task<BitmapSource> FetchArriving(ViewerEntry e, Func<IProgress<string>, CancellationToken, Task<string>> arrive)
+    {
+        var path = await arrive(Progress(e), _cts.Token);
+        return await Task.Run(async () => Decode(await File.ReadAllBytesAsync(path)));
     }
 
     /// <summary>Decoded off the UI thread, frozen (a huge photo is drawn at most 8192 pixels wide: more no screen shows).</summary>

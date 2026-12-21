@@ -95,6 +95,39 @@ public sealed class ChatFileDto
 {
     public string Name { get; set; } = "";
     public long Size { get; set; }
+    /// <summary>
+    /// A picture or a video (<see cref="Media.MediaKinds.Image"/>, <see cref="Media.MediaKinds.Video"/>) with a preview: the
+    /// message shows it, not a file card. Null: any other file (or one Windows has no preview of).
+    /// </summary>
+    public string? Kind { get; set; }
+    /// <summary>
+    /// Its preview's hash (<see cref="ChatPreview"/>): a small JPEG made by the sender's PC from the file, which travels
+    /// inside the message (<see cref="ChatWireDto.Preview"/>), so the other PC shows it without fetching the file.
+    /// </summary>
+    public string? Preview { get; set; }
+    /// <summary>The preview's pixels (its shape, for the message's layout before it is drawn).</summary>
+    public int? Width { get; set; }
+    public int? Height { get; set; }
+    /// <summary>A video's length.</summary>
+    public long? DurationMs { get; set; }
+}
+
+/// <summary>
+/// The preview of a picture or a video in a message: a JPEG at most <see cref="MaxSide"/> pixels a side, named by
+/// its SHA-256 (64 hex digits). An Ocean before previews ignores it and shows the file card.
+/// </summary>
+public static class ChatPreview
+{
+    public const int MaxSide = 480;
+    /// <summary>Far above what a 480-pixel JPEG takes (~20–60 KB): anything bigger isn't one.</summary>
+    public const int MaxBytes = 192 * 1024;
+
+    public static string Hash(ReadOnlySpan<byte> jpeg) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(jpeg)).ToLowerInvariant();
+
+    public static bool IsHash(string? hash) => hash is not null && StickerFile.IsHash(hash);
+
+    /// <summary>A JPEG of a sensible size (by its first bytes).</summary>
+    public static bool LooksRight(byte[]? b) => b is { Length: >= 64 and <= MaxBytes } && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
 }
 
 /// <summary>A screen in a message: the writer's sharing the other PC is invited to.</summary>
@@ -113,6 +146,8 @@ public sealed class ChatWireDto
     public DateTimeOffset SentAt { get; set; }
     public ChatVideoDto? Video { get; set; }
     public ChatFileDto? File { get; set; }
+    /// <summary>The preview <see cref="ChatFileDto.Preview"/> names (the JPEG itself, base64 in JSON).</summary>
+    public byte[]? Preview { get; set; }
     public ChatScreenDto? Screen { get; set; }
     public string? Sticker { get; set; }
     /// <summary>The message it answers (an Ocean without replies leaves it out and shows the words alone).</summary>
