@@ -50,17 +50,30 @@ public static class ShellMedia
         }
     }
 
+    /// <summary>The colour a preview's transparent parts get (a JPEG has none): the dark of the card it shows on.</summary>
+    private static readonly (byte R, byte G, byte B) Backdrop = (0x0B, 0x14, 0x24);
+
+    /// <summary>Pictures that may be see-through: read by WPF first, which keeps that (the Shell's thumbnail turns it black).</summary>
+    private static readonly HashSet<string> SeeThrough = new(StringComparer.OrdinalIgnoreCase) { ".png", ".gif", ".webp", ".ico", ".bmp", ".tif", ".tiff" };
+
     /// <summary>
     /// A picture's or a video's preview (for a message): a JPEG at most <paramref name="maxSide"/> pixels a side, never
-    /// larger than the picture the Shell gives, and its pixels; null when Windows has none. A picture without a Shell
-    /// thumbnail (no handler for it here) is read with WPF's decoders instead.
+    /// larger than the picture, and its pixels; null when Windows has none. Most come from the Shell's thumbnail; a
+    /// picture that may be see-through, or has no Shell thumbnail here, is read with WPF's decoders. See-through parts
+    /// are laid over <see cref="Backdrop"/>.
     /// </summary>
     public static (byte[] Jpeg, int Width, int Height)? Preview(string path, int maxSide, int quality = 80)
     {
         IntPtr hbmp = IntPtr.Zero;
         try
         {
+            var isImage = MediaKinds.KindOf(path) == MediaKinds.Image;
             BitmapSource? source = null;
+            if (isImage && SeeThrough.Contains(Path.GetExtension(path)))
+            {
+                try { source = Decode(path, maxSide); } catch { source = null; }
+            }
+            if (source is null)
             try
             {
                 var iid = typeof(IShellItemImageFactory).GUID;
@@ -70,12 +83,12 @@ public static class ShellMedia
                     source = Imaging.CreateBitmapSourceFromHBitmap(hbmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
             }
             catch { source = null; }
-            if (source is null && MediaKinds.KindOf(path) == MediaKinds.Image) source = Decode(path, maxSide);
+            if (source is null && isImage) source = Decode(path, maxSide);
             if (source is null || source.PixelWidth < 1 || source.PixelHeight < 1) return null;
 
             var scale = Math.Min(1.0, (double)maxSide / Math.Max(source.PixelWidth, source.PixelHeight));
             if (scale < 0.99) source = new TransformedBitmap(source, new ScaleTransform(scale, scale));
-            if (source.Format != PixelFormats.Bgr24) source = new FormatConvertedBitmap(source, PixelFormats.Bgr24, null, 0);
+            source = OverBackdrop(source);
             var encoder = new JpegBitmapEncoder { QualityLevel = quality };
             encoder.Frames.Add(BitmapFrame.Create(source));
             using var ms = new MemoryStream();
@@ -90,6 +103,26 @@ public static class ShellMedia
         {
             if (hbmp != IntPtr.Zero) DeleteObject(hbmp);
         }
+    }
+
+    /// <summary>A picture without its see-through parts: laid over <see cref="Backdrop"/> (by hand: no WPF rendering, which a service may not have).</summary>
+    private static BitmapSource OverBackdrop(BitmapSource source)
+    {
+        var pre = source.Format == PixelFormats.Pbgra32 ? source : new FormatConvertedBitmap(source, PixelFormats.Pbgra32, null, 0);
+        int w = pre.PixelWidth, h = pre.PixelHeight, stride = w * 4;
+        var px = new byte[stride * h];
+        pre.CopyPixels(px, stride, 0);
+        for (var i = 0; i < px.Length; i += 4)
+        {
+            var rest = 255 - px[i + 3]; // (premultiplied: the backdrop shows through by what the pixel lacks)
+            if (rest == 0) continue;
+            px[i] = (byte)(px[i] + Backdrop.B * rest / 255);
+            px[i + 1] = (byte)(px[i + 1] + Backdrop.G * rest / 255);
+            px[i + 2] = (byte)(px[i + 2] + Backdrop.R * rest / 255);
+            px[i + 3] = 255;
+        }
+        var flat = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, px, stride);
+        return new FormatConvertedBitmap(flat, PixelFormats.Bgr24, null, 0);
     }
 
     /// <summary>A picture read whole by WPF, brought down to about <paramref name="maxSide"/> as it is decoded.</summary>
