@@ -119,15 +119,31 @@ public partial class ChatThreadView : UserControl
 
     // ------------------------------------------------------------------ stickers and emoji
 
-    /// <summary>When the picker last closed: a click on its button that closed it doesn't open it again.</summary>
-    private DateTime _pickerClosed;
+    // The button is a toggle. The picker closes itself on the press outside it (StaysOpen="False"), and that press
+    // then goes on to the button, whose click would open it again. So a press on the button that closed the picker
+    // is marked (Picker_Closed), and the click that press ends in is dropped. Per press, not by time (a slow click,
+    // or a busy UI thread, outlasted the 250 ms this used to allow). A mark no press took is gone once input is done.
+    private bool _closedByPress;
+    private bool _dropClick;
+
+    private void PickerButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dropClick = _closedByPress;
+        _closedByPress = false;
+    }
 
     private void Picker_Click(object sender, RoutedEventArgs e)
     {
-        if (DateTime.UtcNow - _pickerClosed < TimeSpan.FromMilliseconds(250)) return;
+        if (_dropClick) { _dropClick = false; return; }
+        if (Picker.IsOpen) { Picker.IsOpen = false; return; } // (the keyboard, say: it's open still)
         FillPicker();
         Picker.IsOpen = true;
     }
+
+    /// <summary>The left button is down on the picker's button (the mouse is captured elsewhere, so by position).</summary>
+    private bool PressedOnPickerButton() =>
+        Mouse.LeftButton == MouseButtonState.Pressed && PickerButton.IsVisible
+        && new Rect(PickerButton.RenderSize).Contains(Mouse.GetPosition(PickerButton));
 
     private void FillPicker()
     {
@@ -167,7 +183,8 @@ public partial class ChatThreadView : UserControl
 
     private void Picker_Closed(object? sender, EventArgs e)
     {
-        _pickerClosed = DateTime.UtcNow;
+        _closedByPress = PressedOnPickerButton();
+        if (_closedByPress) Dispatcher.BeginInvoke(() => _closedByPress = false, DispatcherPriority.Background);
         if (_reactingTo is null) return;
         // (it was open for a reaction: as it was for the box again)
         _reactingTo = null;
