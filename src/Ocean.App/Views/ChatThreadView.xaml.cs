@@ -65,6 +65,7 @@ public partial class ChatThreadView : UserControl
     private void Attach()
     {
         Detach();
+        PickerOpen.AddValueChanged(Picker, Picker_IsOpenChanged);
         _thread = DataContext as ChatThreadVm;
         if (_thread is null) return;
         _thread.FocusRequested += OnFocusRequested;
@@ -75,6 +76,7 @@ public partial class ChatThreadView : UserControl
 
     private void Detach()
     {
+        PickerOpen.RemoveValueChanged(Picker, Picker_IsOpenChanged); // (the descriptor would keep this view alive)
         if (_thread is null) return;
         _thread.FocusRequested -= OnFocusRequested;
         _thread.ScrolledToEnd -= OnScrolledToEnd;
@@ -146,21 +148,31 @@ public partial class ChatThreadView : UserControl
     // ------------------------------------------------------------------ stickers and emoji
 
     // The button is a toggle. The picker closes itself on the press outside it (StaysOpen="False"), and that press
-    // then goes on to the button, whose click would open it again. So a press on the button that closed the picker
-    // is marked (Picker_Closed), and the click that press ends in is dropped. Per press, not by time (a slow click,
-    // or a busy UI thread, outlasted the 250 ms this used to allow). A mark no press took is gone once input is done.
+    // then goes on to the button, whose click would open it again. So the press on the button is decided as it comes,
+    // before it can become a click: with the picker open, or closed by this very press, it only closes the picker
+    // (and is swallowed). "Closed by this press" is marked the moment IsOpen turns false (not on Closed, which comes
+    // after the fade-out: too late, the click has opened it again by then); a mark no press took goes once input is done.
     private bool _closedByPress;
-    private bool _dropClick;
+    private static readonly System.ComponentModel.DependencyPropertyDescriptor PickerOpen =
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(Popup.IsOpenProperty, typeof(Popup));
+
+    private void Picker_IsOpenChanged(object? sender, EventArgs e)
+    {
+        if (Picker.IsOpen) return;
+        _closedByPress = PressedOnPickerButton();
+        if (_closedByPress) Dispatcher.BeginInvoke(() => _closedByPress = false, DispatcherPriority.Background);
+    }
 
     private void PickerButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        _dropClick = _closedByPress;
+        if (!Picker.IsOpen && !_closedByPress) return; // (a press that opens it: on to the click)
         _closedByPress = false;
+        Picker.IsOpen = false;
+        e.Handled = true;
     }
 
     private void Picker_Click(object sender, RoutedEventArgs e)
     {
-        if (_dropClick) { _dropClick = false; return; }
         if (Picker.IsOpen) { Picker.IsOpen = false; return; } // (the keyboard, say: it's open still)
         FillPicker();
         Picker.IsOpen = true;
@@ -209,8 +221,6 @@ public partial class ChatThreadView : UserControl
 
     private void Picker_Closed(object? sender, EventArgs e)
     {
-        _closedByPress = PressedOnPickerButton();
-        if (_closedByPress) Dispatcher.BeginInvoke(() => _closedByPress = false, DispatcherPriority.Background);
         if (_reactingTo is null) return;
         // (it was open for a reaction: as it was for the box again)
         _reactingTo = null;
