@@ -517,6 +517,46 @@ public sealed class Chat : IDisposable
                 ? (path, f.Name) : null;
     }
 
+    /// <summary>
+    /// The file of a message that has no preview (sent before previews), to make one from: mine where I sent it from;
+    /// theirs where the app says it was downloaded (<paramref name="downloaded"/>: of the size the message says). Null
+    /// when there's no such message, it has a preview already, or the file isn't here.
+    /// </summary>
+    public string? PreviewSource(string peerId, string messageId, string? downloaded)
+    {
+        Message? m;
+        lock (_lock) m = _convs.TryGetValue(peerId, out var c) ? c.Messages.FirstOrDefault(x => x.Id == messageId) : null;
+        if (m?.File is not { Preview: null } f) return null;
+        var path = m.Mine ? m.FilePath : downloaded;
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try
+        {
+            var fi = new FileInfo(path);
+            if (!fi.Exists || (!m.Mine && fi.Length != f.Size)) return null;
+            return fi.FullName;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>A preview made for a message that had none (<see cref="PreviewSource"/>): kept with it here; the message as it is now.</summary>
+    public ChatMessageDto? AttachPreview(string peerId, string messageId, ChatPreviews.Made preview)
+    {
+        lock (_lock)
+        {
+            if (!_convs.TryGetValue(peerId, out var c) || c.Messages.FirstOrDefault(x => x.Id == messageId) is not { File: { } f } m) return null;
+            if (f.Preview is null)
+            {
+                m.File = new ChatFileDto
+                {
+                    Name = f.Name, Size = f.Size, Kind = preview.Kind, Preview = preview.Hash, Width = preview.Width, Height = preview.Height,
+                    DurationMs = preview.DurationMs,
+                };
+                Dirty(peerId);
+            }
+            return Dto(c, m);
+        }
+    }
+
     /// <summary>A file <paramref name="peerId"/> offered me in a message (to fetch it), or null.</summary>
     public ChatFileDto? TheirFile(string peerId, string messageId)
     {

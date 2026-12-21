@@ -174,6 +174,15 @@ public sealed class ChatSendDto
     public string? ReplyToId { get; set; }
 }
 
+/// <summary>
+/// The app asks for the preview of a message's picture or video that has none (sent before previews): from its file
+/// here. Mine: where I sent it from; theirs: <see cref="Path"/>, where it was downloaded.
+/// </summary>
+public sealed class ChatPreviewAskDto
+{
+    public string? Path { get; set; }
+}
+
 /// <summary>What the app sends to react: an emoji to a message, or null to take mine back.</summary>
 public sealed class ChatReactSendDto
 {

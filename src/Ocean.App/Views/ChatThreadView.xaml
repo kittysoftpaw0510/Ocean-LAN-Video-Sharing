@@ -30,6 +30,26 @@
         </Style>
 
         <!-- the buttons on a file's or a screen's card -->
+        <!-- a dark pill on a picture's preview (Download, its size; how far, to cancel) -->
+        <Style x:Key="MediaChip" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="8"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="#B3000000" CornerRadius="11" Padding="8,3,9,4" BorderBrush="#33FFFFFF" BorderThickness="1">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#E6000000"/><Setter TargetName="Bd" Property="BorderBrush" Value="#5EEAD4"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="CardBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
             <Setter Property="Padding" Value="10,3"/>
             <Setter Property="FontSize" Value="12"/>
@@ -196,14 +216,21 @@
                                                 Visibility="{Binding MediaDuration.Length, Converter={StaticResource CountToVis}}">
                                             <TextBlock Text="{Binding MediaDuration}" FontSize="11" Foreground="White"/>
                                         </Border>
-                                        <!-- theirs not here yet: its size (a click downloads it); coming: how far -->
-                                        <Border Background="#B3000000" CornerRadius="10" Padding="7,2,8,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                                Visibility="{Binding HasMediaBadge, Converter={StaticResource BoolToVis}}">
+                                        <!-- theirs not here yet: Download, with its size; coming: how far, and a click cancels -->
+                                        <Button Style="{StaticResource MediaChip}" Command="{Binding DownloadFileCommand}" ToolTip="Download into your downloads folder"
+                                                AutomationProperties.Name="Download" Visibility="{Binding FileCanDownload, Converter={StaticResource BoolToVis}}">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="10" Foreground="White" VerticalAlignment="Center" Margin="0,1,5,0"/>
-                                                <TextBlock Text="{Binding MediaBadge}" FontSize="11" Foreground="White"/>
+                                                <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="11" Foreground="White" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                                                <TextBlock Text="{Binding MediaBadge}" FontSize="11.5" Foreground="White"/>
                                             </StackPanel>
-                                        </Border>
+                                        </Button>
+                                        <Button Style="{StaticResource MediaChip}" Command="{Binding CancelFileCommand}" ToolTip="Cancel the download"
+                                                AutomationProperties.Name="Cancel the download" Visibility="{Binding FileComing, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="9" Foreground="White" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                                                <TextBlock Text="{Binding MediaBadge}" FontSize="11.5" Foreground="White"/>
+                                            </StackPanel>
+                                        </Button>
                                         <ProgressBar Value="{Binding FilePercent, Mode=OneWay}" Maximum="100" Height="3" Margin="10,0,10,8" VerticalAlignment="Bottom"
                                                      Visibility="{Binding FileShowBar, Converter={StaticResource BoolToVis}}"/>
                                         <Border x:Name="Outline" CornerRadius="8" BorderBrush="{StaticResource Border}" BorderThickness="1" IsHitTestVisible="False"/>

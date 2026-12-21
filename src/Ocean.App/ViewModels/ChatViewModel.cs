@@ -1144,7 +1144,8 @@ public sealed partial class ChatMessageVm : ObservableObject
     public string Text { get; private set; }
     public DateTimeOffset SentAt { get; }
     public ChatVideoDto? Video { get; }
-    public ChatFileDto? File { get; }
+    /// <summary>(A preview made later, for one sent before previews, takes its place: <see cref="AskPreviewAsync"/>.)</summary>
+    public ChatFileDto? File { get; private set; }
     /// <summary>Mine, with a file: where it is on this PC.</summary>
     public string? FilePath { get; }
     public ChatScreenDto? Screen { get; }
@@ -1172,6 +1173,7 @@ public sealed partial class ChatMessageVm : ObservableObject
         if (Video is not null) _ = LoadThumbAsync();
         if (File is not null && !Mine) RefreshFile();
         if (HasMedia) _ = LoadMediaPreviewAsync();
+        else if (Mine) _ = AskPreviewAsync();
     }
 
     public void Apply(ChatMessageDto dto)
@@ -1404,6 +1406,7 @@ public sealed partial class ChatMessageVm : ObservableObject
         foreach (var p in new[] { nameof(FileJob), nameof(FileCanDownload), nameof(FileComing), nameof(FileHere), nameof(FileShowBar), nameof(FilePercent), nameof(FileLine),
                                   nameof(MediaBadge), nameof(HasMediaBadge), nameof(MediaTip) })
             OnPropertyChanged(p);
+        if (FileHere && !_previewAsked) _ = AskPreviewAsync();
     }
 
     [RelayCommand]
@@ -1498,7 +1501,7 @@ public sealed partial class ChatMessageVm : ObservableObject
         return (Math.Clamp(Math.Round(w * scale), MediaMinWidth, MediaMaxWidth), Math.Clamp(Math.Round(h * scale), MediaMinHeight, MediaMaxHeight));
     }
     public string MediaDuration => IsVideoFile && File!.DurationMs is { } ms and > 0 ? Format.Duration(ms) : "";
-    /// <summary>On the preview's corner: theirs not here yet, its size (a click downloads it); coming, how far.</summary>
+    /// <summary>On the preview's corner: theirs not here yet, its size (on Download); coming, how far (on Cancel).</summary>
     public string MediaBadge => !HasMedia || Mine || FileHere ? ""
         : FileComing ? (FileShowBar ? $"{FilePercent:0} %" : "Waiting…")
         : Format.Bytes(File!.Size);
@@ -1512,6 +1515,34 @@ public sealed partial class ChatMessageVm : ObservableObject
     }
 
     [RelayCommand] private void OpenMedia() => _chat.OpenMedia(this);
+
+    private bool _previewAsked;
+    /// <summary>(A few at a time: a conversation full of older pictures doesn't ask for all of them at once.)</summary>
+    private static readonly SemaphoreSlim PreviewGate = new(2);
+
+    /// <summary>
+    /// A picture or a video on this PC (mine, or theirs downloaded) whose message has no preview (sent before previews):
+    /// the service makes one from the file, once, and keeps it with the message; it shows as a preview from then on.
+    /// </summary>
+    private async Task AskPreviewAsync()
+    {
+        if (_previewAsked || File is not { Preview: null } f || LocalFile is not { } path) return;
+        if (MediaKinds.KindOf(f.Name) is not (MediaKinds.Image or MediaKinds.Video)) return;
+        _previewAsked = true;
+        await PreviewGate.WaitAsync();
+        try
+        {
+            var dto = await _main.Api.PostAsync<ChatMessageDto>($"/api/chat/{PeerId}/messages/{Id}/preview", new ChatPreviewAskDto { Path = Mine ? null : path });
+            if (dto?.File is not { Preview: not null } made) return;
+            File = made;
+            foreach (var p in new[] { nameof(File), nameof(HasMedia), nameof(HasFileCard), nameof(IsVideoFile), nameof(MediaWidth), nameof(MediaHeight),
+                                      nameof(MediaDuration), nameof(MediaBadge), nameof(HasMediaBadge), nameof(MediaTip) })
+                OnPropertyChanged(p);
+            await LoadMediaPreviewAsync();
+        }
+        catch { /* (404: none to make) it stays a file card */ }
+        finally { PreviewGate.Release(); }
+    }
 
     // ------------------------------------------------------------------ a screen: mine while I share it, theirs to watch
 

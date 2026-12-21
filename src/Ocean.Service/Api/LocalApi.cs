@@ -192,6 +192,14 @@ public static class LocalApi
             return chat.Send(peerId, send, preview, out var error) is { } msg ? Results.Json(msg, Json.Options)
                 : Results.Json(new ErrorDto { Error = "refused", Message = error }, Json.Options, statusCode: 400);
         });
+        // the preview of a message's picture or video sent before previews, made now from its file here (404: none to make)
+        g.MapPost("/chat/{peerId}/messages/{id}/preview", async (string peerId, string id, HttpContext ctx, Social.Chat chat, Social.ChatPreviews previews) =>
+        {
+            var ask = await ctx.Request.ReadFromJsonAsync<ChatPreviewAskDto>(Json.Options, ctx.RequestAborted) ?? new ChatPreviewAskDto();
+            if (chat.PreviewSource(peerId, id, ask.Path) is not { } path) return Results.NotFound();
+            if (await previews.MakeAsync(path, ctx.RequestAborted) is not { } made) return Results.NotFound();
+            return chat.AttachPreview(peerId, id, made) is { } msg ? Results.Json(msg, Json.Options) : Results.NotFound();
+        });
         // a picture's or a video's preview in a message, by its hash (Social.ChatPreviews)
         g.MapGet("/chat/preview/{hash}", (string hash, HttpContext ctx, Social.ChatPreviews previews) =>
         {
