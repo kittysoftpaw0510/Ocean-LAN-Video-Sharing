@@ -190,6 +190,36 @@ public sealed class ChatReactSendDto
     public string? Emoji { get; set; }
 }
 
+/// <summary>A message a search found (GET /api/chat/search), with who the conversation is with.</summary>
+public sealed class ChatSearchHitDto
+{
+    /// <summary>How the other PC is called, as last known.</summary>
+    public string Name { get; set; } = "";
+    public ChatMessageDto Message { get; set; } = new();
+}
+
+/// <summary>
+/// Searching messages by words, as the service finds them and the app shows them: every word must be in the message (in
+/// its words, or the name of its file or video), case, accents and width set aside.
+/// </summary>
+public static class ChatSearch
+{
+    public const int MaxHits = 200;
+    private const System.Globalization.CompareOptions Loose =
+        System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace | System.Globalization.CompareOptions.IgnoreWidth;
+
+    public static string[] Words(string query) => query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Where <paramref name="word"/> is in <paramref name="text"/> (-1: not), and how long it is there.</summary>
+    public static int Find(string? text, string word, out int length)
+    {
+        length = 0;
+        return string.IsNullOrEmpty(text) ? -1 : System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, word, Loose, out length);
+    }
+
+    public static bool HasAll(string? text, IReadOnlyList<string> words) => words.Count > 0 && words.All(w => Find(text, w, out _) >= 0);
+}
+
 /// <summary>One conversation in the list.</summary>
 public sealed class ChatConversationDto
 {

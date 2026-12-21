@@ -25,10 +25,12 @@ public sealed partial class ChatViewModel : ObservableObject
     private readonly Dictionary<string, ChatNoticeVm> _notices = new(StringComparer.Ordinal);
     private CancellationTokenSource? _reloadDebounce;
 
-    /// <summary>Conversations with something in them (and the one just started), newest first.</summary>
+    /// <summary>Conversations with something in them (and the one just started): the pinned ones first (pinned last on top), then the others newest first.</summary>
     public ObservableCollection<ChatConversationVm> Conversations { get; } = new();
     public ObservableCollection<PeerVm> Peers => _main.Peers;
     public bool IsEmpty => Conversations.Count == 0;
+    /// <summary>"No conversations yet": not while searching (what's found says it).</summary>
+    public bool ShowEmpty => IsEmpty && !Searching;
 
     /// <summary>Messages from others not read yet, all conversations together.</summary>
     [ObservableProperty] private int _unread;
@@ -67,7 +69,7 @@ public sealed partial class ChatViewModel : ObservableObject
     public ChatViewModel(MainViewModel main)
     {
         _main = main;
-        Conversations.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
+        Conversations.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(ShowEmpty)); };
         _main.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(MainViewModel.Nav)) return;
@@ -100,10 +102,13 @@ public sealed partial class ChatViewModel : ObservableObject
                 conv.Apply(dto);
                 keep.Add(dto.PeerId);
             }
+            // pinned: listed even when empty on the service (started, never written in)
+            foreach (var id in ChatPrefs.Pinned()) if (keep.Add(id)) Conv(id);
             // gone on the service (deleted, or the service was reset): out of the list, unless it's the one open
             foreach (var c in Conversations.Where(c => !keep.Contains(c.PeerId) && c != SelectedConversation && c.PeerId != Docked?.PeerId && c.PeerId != WindowThread?.PeerId).ToList())
                 Conversations.Remove(c);
-            var sorted = _convs.Values.Where(c => keep.Contains(c.PeerId) || Conversations.Contains(c)).OrderByDescending(c => c.LastAt).ToList();
+            var sorted = _convs.Values.Where(c => keep.Contains(c.PeerId) || Conversations.Contains(c))
+                .OrderBy(c => c.Pinned ? 0 : 1).ThenBy(c => ChatPrefs.PinRank(c.PeerId)).ThenByDescending(c => c.LastAt).ToList();
             for (var i = 0; i < sorted.Count; i++)
             {
                 var at = Conversations.IndexOf(sorted[i]);
@@ -203,9 +208,7 @@ public sealed partial class ChatViewModel : ObservableObject
         if (!m.Mine && !m.Read) conv.Unread++;
         else if (m.Mine && m.State == ChatStates.Waiting) conv.Waiting++;
         conv.StopTyping();
-        var at = Conversations.IndexOf(conv);
-        if (at < 0) Conversations.Insert(0, conv);
-        else if (at > 0) Conversations.Move(at, 0);
+        ToTop(conv);
         Unread = e.Unread;
         if (_threads.TryGetValue(e.PeerId, out var t)) t.Upsert(m);
         ApplyToPeers();
@@ -285,7 +288,7 @@ public sealed partial class ChatViewModel : ObservableObject
         if (value is not null)
         {
             _lastWindowPeer = value.PeerId;
-            if (!Conversations.Contains(value.Conversation)) Conversations.Insert(0, value.Conversation);
+            if (!Conversations.Contains(value.Conversation)) ToTop(value.Conversation);
             _ = value.EnsureLoadedAsync();
         }
         MarkVisibleRead();
@@ -321,7 +324,7 @@ public sealed partial class ChatViewModel : ObservableObject
         if (!_convs.TryGetValue(peerId, out var c))
         {
             var peer = _main.Peers.FirstOrDefault(p => p.Id == peerId);
-            _convs[peerId] = c = new ChatConversationVm(peerId, name is { Length: > 0 } ? name : peer?.Label ?? ShortId(peerId), ChatPrefs.IsMuted(peerId));
+            _convs[peerId] = c = new ChatConversationVm(peerId, name is { Length: > 0 } ? name : peer?.Label ?? ShortId(peerId), ChatPrefs.IsMuted(peerId), ChatPrefs.IsPinned(peerId));
             c.SetPeer(peer);
         }
         else if (name is { Length: > 0 }) c.Name = name;
@@ -388,7 +391,7 @@ public sealed partial class ChatViewModel : ObservableObject
         var t = Thread(peerId);
         if (_main.Nav == "messages")
         {
-            if (!Conversations.Contains(t.Conversation)) Conversations.Insert(0, t.Conversation);
+            if (!Conversations.Contains(t.Conversation)) ToTop(t.Conversation);
             SelectedConversation = t.Conversation;
         }
         else Docked = t;
@@ -611,6 +614,7 @@ public sealed partial class ChatViewModel : ObservableObject
         Conversations.Remove(conv);
         _threads.Remove(conv.PeerId);
         _convs.Remove(conv.PeerId);
+        if (conv.Pinned) ChatPrefs.SetPinned(conv.PeerId, false);
         CloseNotice(conv.PeerId);
         ApplyToPeers();
     }
@@ -680,6 +684,96 @@ public sealed partial class ChatViewModel : ObservableObject
         if (muted) CloseNotice(conv.PeerId);
     }
 
+    // ------------------------------------------------------------------ search: the box on top, on the Messages page
+
+    /// <summary>The words searched for (the box on top, while the Messages page shows; "": the list, not a search).</summary>
+    [ObservableProperty] private string _query = "";
+    /// <summary>"Searching…", "Nothing matches", a failure; "" over results.</summary>
+    [ObservableProperty] private string _searchSummary = "";
+    /// <summary>What a search found, in place of the list: headers (<see cref="ChatSearchHeader"/>), conversations by their name, then messages (<see cref="ChatHitVm"/>), newest first.</summary>
+    public ObservableCollection<object> SearchResults { get; } = new();
+    public bool Searching => Query.Trim().Length > 0;
+    private CancellationTokenSource? _searchCts;
+
+    partial void OnQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(Searching));
+        OnPropertyChanged(nameof(ShowEmpty));
+        _searchCts?.Cancel();
+        var query = value.Trim();
+        if (query.Length == 0) { SearchResults.Clear(); SearchSummary = ""; return; }
+        var cts = _searchCts = new CancellationTokenSource();
+        SearchSummary = "Searching…";
+        _ = SearchAsync(query, cts.Token);
+    }
+
+    private async Task SearchAsync(string query, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(250, ct); // (typing: once it pauses)
+            var hits = await _main.Api.GetAsync<List<ChatSearchHitDto>>($"/api/chat/search?q={Uri.EscapeDataString(query)}&limit={ChatSearch.MaxHits}") ?? new();
+            if (ct.IsCancellationRequested) return;
+            var words = ChatSearch.Words(query);
+            var named = Conversations.Where(c => ChatSearch.HasAll(c.Label, words)).ToList();
+            SearchResults.Clear();
+            if (named.Count > 0)
+            {
+                SearchResults.Add(new ChatSearchHeader("Conversations"));
+                foreach (var c in named) SearchResults.Add(c);
+            }
+            if (hits.Count > 0)
+            {
+                SearchResults.Add(new ChatSearchHeader(hits.Count >= ChatSearch.MaxHits ? $"Messages  ·  the newest {hits.Count}" : hits.Count == 1 ? "1 message" : $"{hits.Count} messages"));
+                foreach (var h in hits) SearchResults.Add(new ChatHitVm(Conv(h.Message.PeerId, h.Name), h.Message, words));
+            }
+            SearchSummary = SearchResults.Count == 0 ? $"No messages match “{query}”" : "";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (ct.IsCancellationRequested) return;
+            AppLog.Warn("Chat", "couldn't search the messages", ex);
+            SearchSummary = "Couldn't search: " + ex.Message;
+        }
+    }
+
+    /// <summary>A message found: its conversation opened there, at it (lit a moment).</summary>
+    public void OpenHit(ChatHitVm hit)
+    {
+        var t = Thread(hit.Conversation.PeerId);
+        if (!Conversations.Contains(t.Conversation)) ToTop(t.Conversation);
+        SelectedConversation = t.Conversation;
+        t.JumpTo(hit.Id);
+    }
+
+    // ------------------------------------------------------------------ pinned: on top of the list, whatever comes in
+
+    [RelayCommand] private void TogglePinConversation(ChatConversationVm? conv) { if (conv is not null) SetPinned(conv, !conv.Pinned); }
+
+    /// <summary>Pinned: first of the pinned ones, and stays there (new messages don't move it). Unpinned: back among the others, by its last message.</summary>
+    public void SetPinned(ChatConversationVm conv, bool pinned)
+    {
+        if (conv.Pinned == pinned) return;
+        conv.Pinned = pinned;
+        ChatPrefs.SetPinned(conv.PeerId, pinned);
+        if (pinned) { ToTop(conv); return; }
+        var at = Conversations.IndexOf(conv);
+        if (at < 0) return;
+        var to = Conversations.Count(c => c != conv && (c.Pinned || c.LastAt > conv.LastAt));
+        if (to != at) Conversations.Move(at, to);
+    }
+
+    /// <summary>Into the list as the newest: a pinned one at its place among the pinned, another first after them.</summary>
+    private void ToTop(ChatConversationVm conv)
+    {
+        var rank = ChatPrefs.PinRank(conv.PeerId);
+        var to = Conversations.Count(c => c != conv && c.Pinned && (!conv.Pinned || ChatPrefs.PinRank(c.PeerId) < rank));
+        var at = Conversations.IndexOf(conv);
+        if (at < 0) Conversations.Insert(to, conv);
+        else if (at != to) Conversations.Move(at, to);
+    }
+
     // ------------------------------------------------------------------ time, as a conversation list shows it
 
     public static string ListTime(DateTimeOffset t)
@@ -715,11 +809,13 @@ public sealed partial class ChatConversationVm : ObservableObject
     /// <summary>My messages still waiting for that PC.</summary>
     [ObservableProperty] private int _waiting;
     [ObservableProperty] private bool _muted;
+    /// <summary>Kept on top of the list.</summary>
+    [ObservableProperty] private bool _pinned;
     [ObservableProperty] private bool _typingNow;
 
-    public ChatConversationVm(string peerId, string name, bool muted)
+    public ChatConversationVm(string peerId, string name, bool muted, bool pinned = false)
     {
-        PeerId = peerId; _name = name; _muted = muted;
+        PeerId = peerId; _name = name; _muted = muted; _pinned = pinned;
         _typing.Tick += (_, _) => StopTyping();
     }
 
@@ -729,12 +825,14 @@ public sealed partial class ChatConversationVm : ObservableObject
     public string WhenText => LastAt == default ? "" : ChatViewModel.ListTime(LastAt);
     public string PreviewText => TypingNow ? "typing…" : Preview.Length > 0 ? Preview : "No messages";
     public string MuteMenu => Muted ? "Unmute" : "Mute notifications";
+    public string PinMenu => Pinned ? "Unpin" : "Pin to top";
 
     partial void OnNameChanged(string value) { OnPropertyChanged(nameof(Label)); OnPropertyChanged(nameof(Initials)); }
     partial void OnLastAtChanged(DateTimeOffset value) => OnPropertyChanged(nameof(WhenText));
     partial void OnPreviewChanged(string value) => OnPropertyChanged(nameof(PreviewText));
     partial void OnTypingNowChanged(bool value) => OnPropertyChanged(nameof(PreviewText));
     partial void OnMutedChanged(bool value) => OnPropertyChanged(nameof(MuteMenu));
+    partial void OnPinnedChanged(bool value) => OnPropertyChanged(nameof(PinMenu));
 
     public void SetPeer(PeerVm? p)
     {
@@ -768,6 +866,56 @@ public sealed partial class ChatConversationVm : ObservableObject
 
     public void ShowTyping() { TypingNow = true; _typing.Stop(); _typing.Start(); }
     public void StopTyping() { _typing.Stop(); TypingNow = false; }
+}
+
+/// <summary>A heading among a search's results ("Conversations", "12 messages").</summary>
+public sealed record ChatSearchHeader(string Text);
+
+/// <summary>A message a search found: whose, when, and the part of it that matched (the words found in bold).</summary>
+public sealed class ChatHitVm
+{
+    public ChatConversationVm Conversation { get; }
+    public string Id { get; }
+    public string WhenText { get; }
+    public string Who { get; }
+    public string Before { get; } = "";
+    public string Match { get; } = "";
+    public string After { get; } = "";
+
+    public ChatHitVm(ChatConversationVm conv, ChatMessageDto m, IReadOnlyList<string> words)
+    {
+        Conversation = conv; Id = m.Id;
+        WhenText = ChatViewModel.ListTime(m.SentAt);
+        Who = m.Mine ? "You: " : "";
+        // the words if they matched, else the line the list shows (its file's or video's name)
+        var text = m.Text.ReplaceLineEndings(" ");
+        var (at, length) = First(text, words);
+        if (at < 0) { text = ChatViewModel.Preview(m); (at, length) = First(text, words); }
+        if (at < 0) { After = text; return; }
+        // a long one: from a little before what matched, so it shows
+        var start = 0;
+        if (at > 24)
+        {
+            start = at - 18;
+            var space = text.IndexOf(' ', start);
+            if (space >= 0 && space < at) start = space + 1;
+        }
+        Before = (start > 0 ? "…" : "") + text[start..at];
+        Match = text.Substring(at, length);
+        After = text[(at + length)..];
+    }
+
+    /// <summary>The first of the words in the text: where, and how long.</summary>
+    private static (int At, int Length) First(string text, IReadOnlyList<string> words)
+    {
+        var best = (-1, 0);
+        foreach (var w in words)
+        {
+            var i = ChatSearch.Find(text, w, out var length);
+            if (i >= 0 && (best.Item1 < 0 || i < best.Item1)) best = (i, length);
+        }
+        return best;
+    }
 }
 
 /// <summary>An open conversation: its messages (the newest page, older ones on demand) and the box to write in.</summary>
@@ -806,6 +954,18 @@ public sealed partial class ChatThreadVm : ObservableObject
     public event Action<bool>? ScrolledToEnd;
     /// <summary>Older messages were put above: the view keeps what was on screen where it was.</summary>
     public event Action? OlderInserted;
+    /// <summary>A message to show (a search found it): the view goes to it and lights it a moment.</summary>
+    public event Action<string>? JumpRequested;
+    private string? _pendingJump;
+
+    /// <summary>To message <paramref name="id"/>: now, by the view showing this conversation; else by the next one to show it.</summary>
+    public void JumpTo(string id)
+    {
+        if (JumpRequested is { } jump) jump(id);
+        else _pendingJump = id;
+    }
+
+    public string? TakePendingJump() { var id = _pendingJump; _pendingJump = null; return id; }
 
     public ChatThreadVm(MainViewModel main, ChatViewModel chat, ChatConversationVm conv)
     {
@@ -815,6 +975,7 @@ public sealed partial class ChatThreadVm : ObservableObject
         {
             if (e.PropertyName is nameof(ChatConversationVm.Online) or nameof(ChatConversationVm.Label)) { OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(Placeholder)); }
             if (e.PropertyName is nameof(ChatConversationVm.Muted)) OnPropertyChanged(nameof(MuteMenu));
+            if (e.PropertyName is nameof(ChatConversationVm.Pinned)) OnPropertyChanged(nameof(PinMenu));
         };
     }
 
@@ -825,6 +986,7 @@ public sealed partial class ChatThreadVm : ObservableObject
     public string ReplyingText => Replying?.QuoteLine ?? "";
     public string? ReplyingSticker => Replying?.Sticker;
     public string MuteMenu => Conversation.Muted ? "Unmute notifications" : "Mute notifications";
+    public string PinMenu => Conversation.Pinned ? "Unpin" : "Pin to top";
     public string AttachmentText => Attachment is { } v ? (v.AtSeconds is { } at ? $"{v.Name}  ·  from {Format.Duration(TimeSpan.FromSeconds(at))}" : v.Name)
         : FilePath is { } p ? Path.GetFileName(p) + (FileSize(p) is { } size ? "  ·  " + Format.Bytes(size) : "")
         : "";
@@ -1164,6 +1326,7 @@ public sealed partial class ChatThreadVm : ObservableObject
 
     [RelayCommand] private void RemoveAttachment() { Attachment = null; FilePath = null; }
     [RelayCommand] private void ToggleMute() => _chat.SetMuted(Conversation, !Conversation.Muted);
+    [RelayCommand] private void TogglePin() => _chat.SetPinned(Conversation, !Conversation.Pinned);
     [RelayCommand] private Task Clear() => _chat.ClearAsync(Conversation);
     [RelayCommand] private Task Delete() => _chat.DeleteAsync(Conversation);
     [RelayCommand] private void OpenPeer() { if (Conversation.Peer is { } p) { _chat.BringOceanForward(); _main.SelectPeer(p); } }
@@ -1710,12 +1873,14 @@ public sealed partial class ChatNoticeVm : ObservableObject
     }
 }
 
-/// <summary>This Windows user's chat choices: muted conversations, recent emoji and stickers, the Messages window's place (%LocalAppData%\Ocean\chat.json).</summary>
+/// <summary>This Windows user's chat choices: muted and pinned conversations, recent emoji and stickers, the Messages window's place (%LocalAppData%\Ocean\chat.json).</summary>
 public static class ChatPrefs
 {
     private sealed class Data
     {
         public List<string> Muted { get; set; } = new();
+        /// <summary>The conversations kept on top of the list (their peers), as they're listed: pinned last first.</summary>
+        public List<string> Pinned { get; set; } = new();
         /// <summary>The emoji picked last, newest first.</summary>
         public List<string> RecentEmoji { get; set; } = new();
         /// <summary>The stickers sent last (their ids), newest first.</summary>
@@ -1749,6 +1914,19 @@ public static class ChatPrefs
         var d = Load();
         d.Muted.Remove(peerId);
         if (muted) d.Muted.Add(peerId);
+        Save(d);
+    }
+
+    public static bool IsPinned(string peerId) => Load().Pinned.Contains(peerId);
+    public static IReadOnlyList<string> Pinned() => Load().Pinned.ToList();
+    /// <summary>Its place among the pinned ones (0: on top; not pinned: after them all).</summary>
+    public static int PinRank(string peerId) { var i = Load().Pinned.IndexOf(peerId); return i < 0 ? int.MaxValue : i; }
+
+    public static void SetPinned(string peerId, bool pinned)
+    {
+        var d = Load();
+        d.Pinned.Remove(peerId);
+        if (pinned) d.Pinned.Insert(0, peerId);
         Save(d);
     }
 

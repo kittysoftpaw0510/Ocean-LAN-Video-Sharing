@@ -71,7 +71,9 @@ public partial class ChatThreadView : UserControl
         _thread.FocusRequested += OnFocusRequested;
         _thread.ScrolledToEnd += OnScrolledToEnd;
         _thread.OlderInserted += OnOlderInserted;
+        _thread.JumpRequested += OnJumpRequested;
         OnScrolledToEnd(true);
+        if (_thread.TakePendingJump() is { } id) OnJumpRequested(id);
     }
 
     private void Detach()
@@ -81,6 +83,7 @@ public partial class ChatThreadView : UserControl
         _thread.FocusRequested -= OnFocusRequested;
         _thread.ScrolledToEnd -= OnScrolledToEnd;
         _thread.OlderInserted -= OnOlderInserted;
+        _thread.JumpRequested -= OnJumpRequested;
         _thread = null;
     }
 
@@ -191,8 +194,55 @@ public partial class ChatThreadView : UserControl
             string.Join(" ", stickers.Select(s => s.Id)));
         var emoji = ChatPrefs.RecentEmoji();
         _emoji.Show(EmojiSet.All, emoji.Count == 0 ? null : new EmojiSet.Group("Used lately", emoji), string.Join(" ", emoji));
-        StickerGroups.ItemsSource ??= _stickers.Groups;
-        EmojiGroups.ItemsSource ??= _emoji.Groups;
+        // (each opening starts without words)
+        if (PickerSearchBox.Text.Length > 0) PickerSearchBox.Text = ""; else ShowFound();
+    }
+
+    // ------------------------------------------------------------------ finding stickers and emoji by words
+
+    private void Picker_Opened(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => PickerSearchBox.Focus());
+
+    private void PickerSearch_TextChanged(object sender, TextChangedEventArgs e) => ShowFound();
+
+    /// <summary>The tabs as they are (no words), or what the words find in each.</summary>
+    private void ShowFound()
+    {
+        var query = PickerSearchBox.Text.Trim();
+        if (query.Length == 0)
+        {
+            StickerGroups.ItemsSource = _stickers.Groups;
+            EmojiGroups.ItemsSource = _emoji.Groups;
+            return;
+        }
+        var words = PickerSearch.Words(query);
+        var stickers = Stickers.Groups.Prepend(Stickers.MineGroup).SelectMany(g => g.Items).Where(s => !s.IsAdd).DistinctBy(s => s.Id)
+            .Where(s => PickerSearch.Sticker(s, query, words)).ToList();
+        var emoji = EmojiSet.All.SelectMany(g => g.Items).Distinct().Where(x => PickerSearch.Emoji(x, query, words)).ToList();
+        StickerGroups.ItemsSource = new[] { new Stickers.Group(stickers.Count == 0 ? $"No stickers match “{query}”" : "Found", stickers) };
+        EmojiGroups.ItemsSource = new[] { new EmojiSet.Group(emoji.Count == 0 ? $"No emoji match “{query}”" : "Found", emoji) };
+        StickerScroll.ScrollToTop();
+        EmojiScroll.ScrollToTop();
+    }
+
+    private void PickerSearch_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            if (PickerSearchBox.Text.Length > 0) PickerSearchBox.Text = "";
+            else { Picker.IsOpen = false; OnFocusRequested(); }
+        }
+        else if (e.Key == Key.Enter && PickerSearchBox.Text.Trim().Length > 0)
+        {
+            // the first found, in the tab shown
+            e.Handled = true;
+            if (StickersTab.IsChecked == true && StickersTab.Visibility == Visibility.Visible)
+            {
+                if ((StickerGroups.ItemsSource as IEnumerable<Stickers.Group>)?.FirstOrDefault()?.Items.FirstOrDefault() is { } s) PickSticker(s.Id);
+            }
+            else if ((EmojiGroups.ItemsSource as IEnumerable<EmojiSet.Group>)?.FirstOrDefault()?.Items.FirstOrDefault() is { } emoji) PickEmoji(emoji);
+        }
     }
 
     private readonly Shelf<Stickers.Group> _stickers = new();
@@ -232,7 +282,12 @@ public partial class ChatThreadView : UserControl
     /// <summary>A sticker goes at once; the picker closes. ("Add": a sticker made from a picture, then the picker again, showing it.)</summary>
     private void StickerPick_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: string id } || _thread is null) return;
+        if (sender is FrameworkElement { Tag: string id }) PickSticker(id);
+    }
+
+    private void PickSticker(string id)
+    {
+        if (_thread is null) return;
         Picker.IsOpen = false;
         if (id == Stickers.AddTile.Id) { _ = MakeStickerAsync(_thread); return; }
         _thread.SendStickerCommand.Execute(id);
@@ -266,7 +321,11 @@ public partial class ChatThreadView : UserControl
     /// <summary>An emoji goes into the box where the cursor is; the picker stays for more.</summary>
     private void EmojiPick_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string emoji }) return;
+        if (sender is Button { Tag: string emoji }) PickEmoji(emoji);
+    }
+
+    private void PickEmoji(string emoji)
+    {
         if (_reactingTo is { } message)
         {
             ChatPrefs.UsedEmoji(emoji);
@@ -295,6 +354,26 @@ public partial class ChatThreadView : UserControl
         e.Handled = true;
         var target = await thread.FindAsync(quoted.Id);
         if (target is null || _thread != thread) return; // (cleared here since: the quote is all there is)
+        ShowLit(target);
+    }
+
+    /// <summary>A message a search found: the conversation loaded (if it wasn't), then to it, lit.</summary>
+    private async void OnJumpRequested(string id)
+    {
+        if (_thread is not { } thread) return;
+        await thread.EnsureLoadedAsync();
+        for (var i = 0; i < 200 && thread.Loading; i++) await Task.Delay(50); // (being loaded already: once it is)
+        if (_thread != thread) return;
+        var target = await thread.FindAsync(id);
+        if (target is null || _thread != thread) return;
+        // after the scroll to the newest that loading asked for
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+        if (_thread == thread) ShowLit(target);
+    }
+
+    /// <summary>To a message (a third of the way down), lit a moment.</summary>
+    private void ShowLit(ChatMessageVm target)
+    {
         List.UpdateLayout();
         if (List.ItemContainerGenerator.ContainerFromItem(target) is FrameworkElement row && Scroller.Content is UIElement content)
         {

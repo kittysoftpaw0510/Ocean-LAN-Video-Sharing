@@ -2,11 +2,29 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:v="clr-namespace:Ocean.App.Views"
+             xmlns:vm="clr-namespace:Ocean.App.ViewModels"
              xmlns:c="clr-namespace:Ocean.App.Controls">
     <!-- Library › Messages (DataContext: ChatViewModel): every conversation, newest first, and the one chosen. -->
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ChatStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+
+            <!-- what a search found (the box on top): headings, conversations by name, messages -->
+            <Style x:Key="FoundConv" TargetType="ListBoxItem" BasedOn="{StaticResource ConvItem}">
+                <EventSetter Event="PreviewMouseLeftButtonUp" Handler="Found_Pick"/>
+            </Style>
+            <Style x:Key="FoundHit" TargetType="ListBoxItem" BasedOn="{StaticResource PeerItem}">
+                <Setter Property="Margin" Value="8,1"/>
+                <EventSetter Event="PreviewMouseLeftButtonUp" Handler="Found_Pick"/>
+            </Style>
+            <Style x:Key="FoundHeader" TargetType="ListBoxItem">
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="IsHitTestVisible" Value="False"/>
+                <Setter Property="Template">
+                    <Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter Margin="18,12,18,4"/></ControlTemplate></Setter.Value>
+                </Setter>
+            </Style>
+            <v:FoundStyleSelector x:Key="FoundStyles" Conversation="{StaticResource FoundConv}" Hit="{StaticResource FoundHit}" Header="{StaticResource FoundHeader}"/>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -32,10 +50,41 @@
 
             <ListBox Grid.Row="1" ItemsSource="{Binding Conversations}" SelectedItem="{Binding SelectedConversation, Mode=TwoWay}" ItemContainerStyle="{StaticResource ConvItem}" ItemTemplate="{StaticResource ConversationTemplate}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
-                     PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown"/>
+                     PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown" Visibility="{Binding Searching, Converter={StaticResource InvBoolToVis}}"/>
+
+            <!-- searching (the box on top): what's found, in place of the list -->
+            <DockPanel Grid.Row="1" Visibility="{Binding Searching, Converter={StaticResource BoolToVis}}">
+                <TextBlock DockPanel.Dock="Top" Text="{Binding SearchSummary}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="24,4,24,6"
+                           Visibility="{Binding SearchSummary.Length, Converter={StaticResource CountToVis}}"/>
+                <ListBox x:Name="Found" ItemsSource="{Binding SearchResults}" ItemContainerStyleSelector="{StaticResource FoundStyles}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
+                         PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown" KeyDown="Found_KeyDown" AutomationProperties.Name="Search results">
+                    <ListBox.Resources>
+                        <DataTemplate DataType="{x:Type vm:ChatSearchHeader}">
+                            <TextBlock Text="{Binding Text}" Style="{StaticResource Dim}" FontSize="11" FontWeight="SemiBold"/>
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type vm:ChatConversationVm}">
+                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConversationTemplate}"/>
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type vm:ChatHitVm}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <c:AvatarView Width="38" Height="38" VerticalAlignment="Center" PeerId="{Binding Conversation.PeerId}" Initials="{Binding Conversation.Initials}"/>
+                                <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding WhenText}" Style="{StaticResource Dim}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Conversation.Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
+                                    <TextBlock Style="{StaticResource Dim}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"><Run Text="{Binding Who, Mode=OneWay}"/><Run Text="{Binding Before, Mode=OneWay}"/><Run Text="{Binding Match, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource Text}"/><Run Text="{Binding After, Mode=OneWay}"/></TextBlock>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.Resources>
+                </ListBox>
+            </DockPanel>
 
             <!-- no conversation yet -->
-            <StackPanel Grid.Row="1" Margin="24,10,24,0" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+            <StackPanel Grid.Row="1" Margin="24,10,24,0" Visibility="{Binding ShowEmpty, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="No conversations yet" FontWeight="SemiBold"/>
                 <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
                            Text="Write to anyone on the network with New, or with Message on their page. Messages stay on your two PCs only."/>

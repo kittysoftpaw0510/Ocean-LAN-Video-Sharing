@@ -22,6 +22,10 @@
                   Visibility="{Binding Unread, Converter={StaticResource CountToVis}}">
             <MenuItem.Icon><TextBlock Text="&#xE8C3;" Style="{StaticResource Icon}"/></MenuItem.Icon>
         </MenuItem>
+        <MenuItem Header="{Binding PinMenu}" Command="{Binding PlacementTarget.Tag.TogglePinConversationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"
+                  ToolTip="Pinned conversations stay at the top of the list">
+            <MenuItem.Icon><TextBlock Text="&#xE718;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+        </MenuItem>
         <MenuItem Header="{Binding MuteMenu}" Command="{Binding PlacementTarget.Tag.ToggleMuteConversationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}">
             <MenuItem.Icon><TextBlock Text="&#xE7ED;" Style="{StaticResource Icon}"/></MenuItem.Icon>
         </MenuItem>
@@ -67,7 +71,7 @@
         <Setter Property="Margin" Value="0,1"/>
     </Style>
 
-    <!-- a conversation in the list: who (online or not), when, the last message or "typing…", unread, waiting, muted -->
+    <!-- a conversation in the list: who (online or not), when, the last message or "typing…", unread, waiting, muted, pinned -->
     <DataTemplate x:Key="ConversationTemplate">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -81,6 +85,8 @@
                     <TextBlock x:Name="When" DockPanel.Dock="Right" Text="{Binding WhenText}" Style="{StaticResource Dim}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
                     <TextBlock x:Name="MutedGlyph" DockPanel.Dock="Right" Text="&#xE7ED;" Style="{StaticResource Icon}" FontSize="10" Foreground="{StaticResource TextDim}" Margin="6,1,0,0"
                                VerticalAlignment="Center" Visibility="{Binding Muted, Converter={StaticResource BoolToVis}}" ToolTip="Muted"/>
+                    <TextBlock DockPanel.Dock="Right" Text="&#xE718;" Style="{StaticResource Icon}" FontSize="10" Foreground="{StaticResource TextDim}" Margin="6,1,0,0"
+                               VerticalAlignment="Center" Visibility="{Binding Pinned, Converter={StaticResource BoolToVis}}" ToolTip="Pinned to the top"/>
                     <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
                 <DockPanel Margin="0,2,0,0">

@@ -1333,11 +1333,31 @@ public partial class MainViewModel : ObservableObject
             || p.Address.Contains(f, StringComparison.OrdinalIgnoreCase);
     }
 
-    // ------------------------------------------------------------------ video search
+    // ------------------------------------------------------------------ video search (messages, on the Messages page)
+
+    /// <summary>The box on top searches the messages while the Messages page shows; videos everywhere else.</summary>
+    public bool SearchesMessages => Nav == "messages";
+    public string SearchHint => SearchesMessages ? "Search messages   (Ctrl+F)" : "Search videos on the network   (Ctrl+F)";
+    public string SearchName => SearchesMessages ? "Search messages" : "Search videos";
+    private bool _queryForOtherPage;
+
+    partial void OnNavChanged(string? oldValue, string newValue)
+    {
+        if (oldValue != "messages" && newValue != "messages") return;
+        OnPropertyChanged(nameof(SearchesMessages)); OnPropertyChanged(nameof(SearchHint)); OnPropertyChanged(nameof(SearchName));
+        // words typed for videos aren't for messages, nor the other way round: the box starts empty
+        _beforeSearch = null;
+        Chat.Query = "";
+        if (VideoQuery.Length == 0) return;
+        _queryForOtherPage = true;
+        try { VideoQuery = ""; } finally { _queryForOtherPage = false; }
+    }
 
     partial void OnVideoQueryChanged(string value)
     {
         _queryCts?.Cancel();
+        if (_queryForOtherPage) { _ = SearchVm.RunAsync(""); return; } // (emptied on going to or from Messages: no going back)
+        if (SearchesMessages) { Chat.Query = value; return; }
         var cts = _queryCts = new CancellationTokenSource();
         if (string.IsNullOrWhiteSpace(value))
         {

@@ -125,6 +125,18 @@ public sealed class Chat : IDisposable
         }
     }
 
+    /// <summary>Every conversation's messages with all the words of <paramref name="query"/> (see <see cref="ChatSearch"/>), newest first.</summary>
+    public List<ChatSearchHitDto> Search(string query, int limit)
+    {
+        var words = ChatSearch.Words(query);
+        if (words.Length == 0) return new();
+        lock (_lock)
+            return _convs.Values
+                .SelectMany(c => c.Messages.Where(m => ChatSearch.HasAll($"{m.Text}\n{m.File?.Name}\n{m.Video?.Name}\n{m.Screen?.Title}", words)).Select(m => (c, m)))
+                .OrderByDescending(x => x.m.SentAt).Take(Math.Clamp(limit, 1, ChatSearch.MaxHits))
+                .Select(x => new ChatSearchHitDto { Name = x.c.Name, Message = Dto(x.c, x.m) }).ToList();
+    }
+
     public int UnreadTotal()
     {
         lock (_lock) return _convs.Values.Sum(c => c.Messages.Count(m => !m.Mine && !m.Read));

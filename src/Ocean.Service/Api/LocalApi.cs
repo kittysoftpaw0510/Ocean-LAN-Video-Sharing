@@ -181,6 +181,8 @@ public static class LocalApi
 
         // ---- chat: conversations with other PCs (kept here and on the other PC only) ----
         g.MapGet("/chat", (Social.Chat chat) => Results.Json(chat.Conversations(), Json.Options));
+        g.MapGet("/chat/search", (string? q, int? limit, Social.Chat chat) =>
+            Results.Json(chat.Search(q ?? "", limit ?? ChatSearch.MaxHits), Json.Options));
         g.MapGet("/chat/{peerId}", (string peerId, string? before, int? limit, Social.Chat chat) =>
             Results.Json(chat.Messages(peerId, before, limit ?? 100), Json.Options));
         g.MapPost("/chat/{peerId}", async (string peerId, HttpContext ctx, Social.Chat chat, Social.ChatPreviews previews) =>

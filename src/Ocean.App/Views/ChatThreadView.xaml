@@ -233,6 +233,14 @@
                                                 <TextBlock Text="{Binding MediaBadge}" FontSize="11.5" Foreground="White"/>
                                             </StackPanel>
                                         </Button>
+                                        <!-- here (mine, or theirs downloaded), under the mouse: Show in folder -->
+                                        <Button x:Name="RevealChip" Style="{StaticResource MediaChip}" Command="{Binding RevealFileCommand}" Visibility="Collapsed"
+                                                ToolTip="{Binding FileTip}" AutomationProperties.Name="Show in folder">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE838;" Style="{StaticResource Icon}" FontSize="11" Foreground="White" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                                                <TextBlock Text="Show in folder" FontSize="11.5" Foreground="White"/>
+                                            </StackPanel>
+                                        </Button>
                                         <ProgressBar Value="{Binding FilePercent, Mode=OneWay}" Maximum="100" Height="3" Margin="10,0,10,8" VerticalAlignment="Bottom"
                                                      Visibility="{Binding FileShowBar, Converter={StaticResource BoolToVis}}"/>
                                         <Border x:Name="Outline" CornerRadius="8" BorderBrush="{StaticResource Border}" BorderThickness="1" IsHitTestVisible="False"/>
@@ -243,6 +251,13 @@
                                             <Setter TargetName="Outline" Property="BorderBrush" Value="{StaticResource Accent}"/>
                                             <Setter TargetName="PlayDisc" Property="Background" Value="#E62DD4BF"/>
                                         </Trigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                <Condition Binding="{Binding FileHere}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter TargetName="RevealChip" Property="Visibility" Value="Visible"/>
+                                        </MultiDataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </Button.Template>
@@ -467,6 +482,9 @@
                                           Visibility="{Binding Conversation.Peer, Converter={StaticResource NullToVis}}">
                                     <MenuItem.Icon><TextBlock Text="&#xE714;" Style="{StaticResource Icon}"/></MenuItem.Icon>
                                 </MenuItem>
+                                <MenuItem Header="{Binding PinMenu}" Command="{Binding TogglePinCommand}" ToolTip="Pinned conversations stay at the top of the list">
+                                    <MenuItem.Icon><TextBlock Text="&#xE718;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                                </MenuItem>
                                 <MenuItem Header="{Binding MuteMenu}" Command="{Binding ToggleMuteCommand}">
                                     <MenuItem.Icon><TextBlock Text="&#xE7ED;" Style="{StaticResource Icon}"/></MenuItem.Icon>
                                 </MenuItem>
@@ -584,15 +602,24 @@
                             </Border>
                         </Popup>
                         <Popup x:Name="Picker" PlacementTarget="{Binding ElementName=PickerButton}" Placement="Top" StaysOpen="False" AllowsTransparency="True"
-                               PopupAnimation="Fade" Closed="Picker_Closed">
+                               PopupAnimation="Fade" Opened="Picker_Opened" Closed="Picker_Closed">
                             <Border Background="{StaticResource Bg2}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Width="352" Margin="0,0,0,6">
                                 <DockPanel>
-                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,10,10,4">
+                                    <DockPanel DockPanel.Dock="Top" Margin="10,10,10,4">
                                         <RadioButton x:Name="StickersTab" Style="{StaticResource Chip}" Content="Stickers" IsChecked="True" Margin="0,0,6,0" Padding="12,3"/>
                                         <RadioButton x:Name="EmojiTab" Style="{StaticResource Chip}" Content="Emoji" Padding="12,3"/>
-                                    </StackPanel>
+                                        <!-- finding by words, in the tab shown (Enter: the first found; Esc: the words go, then the picker) -->
+                                        <Grid Margin="10,0,0,0">
+                                            <TextBox x:Name="PickerSearchBox" Padding="26,4,8,4" VerticalContentAlignment="Center" TextChanged="PickerSearch_TextChanged"
+                                                     PreviewKeyDown="PickerSearch_PreviewKeyDown" AutomationProperties.Name="Search stickers and emoji"/>
+                                            <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="11" Foreground="{StaticResource TextDim}" Margin="9,0,0,0" IsHitTestVisible="False"/>
+                                            <TextBlock Text="Search" Foreground="{StaticResource TextDim}" Margin="27,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                                       Visibility="{Binding Text.Length, ElementName=PickerSearchBox, Converter={StaticResource ZeroToVis}}"/>
+                                        </Grid>
+                                    </DockPanel>
+                                    <!-- (under both tabs: the emoji are the animated ones too, and the picker keeps one height) -->
                                     <TextBlock DockPanel.Dock="Bottom" Text="{x:Static s:Stickers.Credit}" Style="{StaticResource Dim}" FontSize="10" Margin="12,2,12,8"
-                                               TextTrimming="CharacterEllipsis" Visibility="{Binding IsChecked, ElementName=StickersTab, Converter={StaticResource BoolToVis}}"/>
+                                               TextTrimming="CharacterEllipsis"/>
                                     <Grid Height="300">
                                         <ScrollViewer x:Name="StickerScroll" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsChecked, ElementName=StickersTab, Converter={StaticResource BoolToVis}}">
                                             <ItemsControl x:Name="StickerGroups" Margin="8,0,4,4" Focusable="False">
@@ -648,7 +675,7 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </ScrollViewer>
-                                        <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsChecked, ElementName=EmojiTab, Converter={StaticResource BoolToVis}}">
+                                        <ScrollViewer x:Name="EmojiScroll" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsChecked, ElementName=EmojiTab, Converter={StaticResource BoolToVis}}">
                                             <ItemsControl x:Name="EmojiGroups" Margin="8,0,4,8" Focusable="False">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
