@@ -612,7 +612,7 @@
                                         <Grid Margin="10,0,0,0">
                                             <TextBox x:Name="PickerSearchBox" Padding="26,4,8,4" VerticalContentAlignment="Center" TextChanged="PickerSearch_TextChanged"
                                                      PreviewKeyDown="PickerSearch_PreviewKeyDown" AutomationProperties.Name="Search stickers and emoji"/>
-                                            <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="11" Foreground="{StaticResource TextDim}" Margin="9,0,0,0" IsHitTestVisible="False"/>
+                                            <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="11" Foreground="{StaticResource TextDim}" Margin="9,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
                                             <TextBlock Text="Search" Foreground="{StaticResource TextDim}" Margin="27,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                                        Visibility="{Binding Text.Length, ElementName=PickerSearchBox, Converter={StaticResource ZeroToVis}}"/>
                                         </Grid>
