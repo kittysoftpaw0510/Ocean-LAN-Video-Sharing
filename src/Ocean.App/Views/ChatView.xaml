@@ -56,7 +56,8 @@
             <DockPanel Grid.Row="1" Visibility="{Binding Searching, Converter={StaticResource BoolToVis}}">
                 <TextBlock DockPanel.Dock="Top" Text="{Binding SearchSummary}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="24,4,24,6"
                            Visibility="{Binding SearchSummary.Length, Converter={StaticResource CountToVis}}"/>
-                <ListBox x:Name="Found" ItemsSource="{Binding SearchResults}" ItemContainerStyleSelector="{StaticResource FoundStyles}"
+                <!-- (ItemContainerStyle null: the theme's ListBox sets one, and WPF takes that over a selector) -->
+                <ListBox x:Name="Found" ItemsSource="{Binding SearchResults}" ItemContainerStyle="{x:Null}" ItemContainerStyleSelector="{StaticResource FoundStyles}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
                          PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown" KeyDown="Found_KeyDown" AutomationProperties.Name="Search results">
                     <ListBox.Resources>
