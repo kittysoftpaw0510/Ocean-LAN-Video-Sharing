@@ -201,6 +201,8 @@
                                 AutomationProperties.Name="{Binding FileName}" Visibility="{Binding HasMedia, Converter={StaticResource BoolToVis}}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
+                                    <!-- smaller when the conversation is narrower than it (its shape kept), never larger -->
+                                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
                                     <Grid Width="{Binding MediaWidth}" Height="{Binding MediaHeight}">
                                         <Border CornerRadius="8" Background="#0B1424"/>
                                         <TextBlock Text="&#xE8B9;" Style="{StaticResource Icon}" FontSize="26" Foreground="{StaticResource TextDim}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -235,6 +237,7 @@
                                                      Visibility="{Binding FileShowBar, Converter={StaticResource BoolToVis}}"/>
                                         <Border x:Name="Outline" CornerRadius="8" BorderBrush="{StaticResource Border}" BorderThickness="1" IsHitTestVisible="False"/>
                                     </Grid>
+                                    </Viewbox>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="Outline" Property="BorderBrush" Value="{StaticResource Accent}"/>
