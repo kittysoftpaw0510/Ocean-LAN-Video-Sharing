@@ -1098,6 +1098,33 @@ public sealed partial class ChatThreadVm : ObservableObject
         if (dlg.ShowDialog(owner) == true) AttachFile(dlg.FileName);
     }
 
+    /// <summary>
+    /// A screenshot into the box: an area of the screen under the mouse, dragged out by hand (saved in Pictures\Ocean,
+    /// where the other PC downloads it from).
+    /// </summary>
+    [RelayCommand]
+    private async Task Screenshot()
+    {
+        // (the menu it was chosen from fades out first: not in the picture)
+        await Task.Delay(220);
+        try
+        {
+            if (Views.SnipWindow.Take() is not { } shot) return;
+            AttachFile(ChatImages.SavePng(shot, "Screenshot"));
+        }
+        catch (Exception ex) { _main.Error("Couldn't take the screenshot", ex); }
+    }
+
+    /// <summary>A picture (or a file) copied to the clipboard, pasted into the box: it goes with the next message.</summary>
+    public void PasteFile()
+    {
+        try
+        {
+            if (ChatImages.Paste() is { } path) AttachFile(path);
+        }
+        catch (Exception ex) { _main.Error("Couldn't paste the picture", ex); }
+    }
+
     /// <summary>My screen, shared with them: they are asked to watch, and the message's card opens it until I stop.</summary>
     [RelayCommand]
     private async Task ShareScreen()

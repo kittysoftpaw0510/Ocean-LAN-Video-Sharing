@@ -53,6 +53,9 @@ public partial class ChatThreadView : UserControl
     public ChatThreadView()
     {
         InitializeComponent();
+        // a picture (or a file) copied to the clipboard, pasted into the box: it goes with the message
+        CommandManager.AddPreviewCanExecuteHandler(Input, Input_PreviewCanPaste);
+        CommandManager.AddPreviewExecutedHandler(Input, Input_PreviewPaste);
         // (the Messages page is made anew on every visit: a view that left lets go of its conversation)
         DataContextChanged += (_, _) => { Detach(); if (IsLoaded) Attach(); };
         Loaded += (_, _) => Attach();
@@ -97,6 +100,29 @@ public partial class ChatThreadView : UserControl
         if (e.ExtentHeightChange == 0) { _stick = Scroller.VerticalOffset >= Scroller.ScrollableHeight - 24; return; }
         if (_keepFromBottom is { } d) { _keepFromBottom = null; Scroller.ScrollToVerticalOffset(Scroller.ExtentHeight - d); return; }
         if (_stick) Scroller.ScrollToEnd();
+    }
+
+    private void Input_PreviewCanPaste(object sender, CanExecuteRoutedEventArgs e)
+    {
+        if (e.Command != ApplicationCommands.Paste || _thread is null || !ChatImages.CanPaste()) return;
+        e.CanExecute = true;
+        e.Handled = true;
+    }
+
+    private void Input_PreviewPaste(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (e.Command != ApplicationCommands.Paste || _thread is null || !ChatImages.CanPaste()) return;
+        e.Handled = true;
+        _thread.PasteFile();
+    }
+
+    /// <summary>The screen button: its menu (Share my screen, Screenshot) over it.</summary>
+    private void ScreenMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } b) return;
+        menu.PlacementTarget = b;
+        menu.DataContext = b.DataContext;
+        menu.IsOpen = true;
     }
 
     private void Input_PreviewKeyDown(object sender, KeyEventArgs e)

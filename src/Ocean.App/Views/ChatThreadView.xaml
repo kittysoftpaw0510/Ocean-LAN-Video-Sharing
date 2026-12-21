@@ -672,8 +672,22 @@
                         </Popup>
                         <Button Style="{StaticResource BtnIcon}" FontSize="15" Content="&#xE723;" Command="{Binding PickFileCommand}"
                                 ToolTip="Send a file (or drop one here): they download it from this PC" AutomationProperties.Name="Send a file"/>
-                        <Button Style="{StaticResource BtnIcon}" FontSize="15" Content="&#xE7F4;" Command="{Binding ShareScreenCommand}"
-                                ToolTip="Share your screen with them: they are asked to watch, and can open it from the message until you stop" AutomationProperties.Name="Share your screen"/>
+                        <!-- the screen: share it with them, or send a screenshot of a part of it -->
+                        <Button Style="{StaticResource BtnIcon}" FontSize="15" Content="&#xE7F4;" Click="ScreenMenu_Click"
+                                ToolTip="Share your screen, or send a screenshot" AutomationProperties.Name="Screen">
+                            <Button.ContextMenu>
+                                <ContextMenu Placement="Top">
+                                    <MenuItem Header="Share my screen" Command="{Binding ShareScreenCommand}"
+                                              ToolTip="They are asked to watch, and can open it from the message until you stop">
+                                        <MenuItem.Icon><TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="14"/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Screenshot" Command="{Binding ScreenshotCommand}"
+                                              ToolTip="Drag over a part of the screen: it goes with your next message">
+                                        <MenuItem.Icon><TextBlock Text="&#xE7A8;" Style="{StaticResource Icon}" FontSize="14"/></MenuItem.Icon>
+                                    </MenuItem>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
                     </StackPanel>
                     <Grid Grid.Column="1">
                         <TextBox x:Name="Input" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="140"
