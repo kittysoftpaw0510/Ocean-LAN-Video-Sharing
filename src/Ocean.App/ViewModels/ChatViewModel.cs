@@ -56,6 +56,9 @@ public sealed partial class ChatViewModel : ObservableObject
     public Action<ChatNoticeVm>? ShowNotice { get; set; }
     /// <summary>Brings Ocean's window forward (set by the app).</summary>
     public Action? ShowWindow { get; set; }
+
+    /// <summary>The viewer over the Messages window (ChatWindow): a picture clicked there opens there, not behind it in Ocean's window.</summary>
+    public ViewerViewModel WindowViewer { get; } = new();
     /// <summary>Opens the Messages window, or brings it forward, at a conversation or where it chooses (set by the app).</summary>
     public Action<string?>? ShowChatWindow { get; set; }
     /// <summary>A short word in the Messages window, while it is in front (Ocean's own notices show in its window).</summary>
@@ -334,22 +337,29 @@ public sealed partial class ChatViewModel : ObservableObject
     public static string FileWord(ChatFileDto f) => f.Preview is null ? "File" : f.Kind == MediaKinds.Image ? "Picture" : f.Kind == MediaKinds.Video ? "Video" : "File";
 
     /// <summary>
-    /// A picture or a video of a message, clicked: the viewer over the window (←/→ through the conversation's pictures),
-    /// a video in the player. Theirs that isn't here is downloaded first (the viewer shows its preview meanwhile).
+    /// A picture or a video of a message, clicked: the viewer over the window it was clicked in (Ocean's, or the Messages
+    /// window; ←/→ through the conversation's pictures), a video in Ocean's player (its window brought forward when the
+    /// click was in the Messages window). Theirs that isn't here is downloaded first (the viewer shows its preview meanwhile).
     /// </summary>
     public void OpenMedia(ChatMessageVm m)
     {
         if (m.File is not { } f || !m.HasMedia) return;
+        var inWindow = ChatWindowActive;
+        var viewer = inWindow ? WindowViewer : _main.Viewer;
         if (m.IsVideoFile)
         {
-            void Play(string path) => _main.Player.OpenFile(path, f.Name, MediaSubtitle(m));
+            void Play(string path)
+            {
+                if (inWindow) ShowWindow?.Invoke();
+                _main.Player.OpenFile(path, f.Name, MediaSubtitle(m));
+            }
             if (m.LocalFile is { } here) { Play(here); return; }
-            _main.Viewer.OpenImages(new[] { MediaEntry(m) with { Play = Play } }, 0);
+            viewer.OpenImages(new[] { MediaEntry(m) with { Play = Play } }, 0);
             return;
         }
         var pictures = (_threads.TryGetValue(m.PeerId, out var t) ? t.Messages.Where(x => x.HasMedia && !x.IsVideoFile).ToList() : new List<ChatMessageVm>());
         if (!pictures.Contains(m)) pictures = new List<ChatMessageVm> { m };
-        _main.Viewer.OpenImages(pictures.Select(MediaEntry).ToList(), pictures.IndexOf(m));
+        viewer.OpenImages(pictures.Select(MediaEntry).ToList(), pictures.IndexOf(m));
     }
 
     private string MediaSubtitle(ChatMessageVm m) =>

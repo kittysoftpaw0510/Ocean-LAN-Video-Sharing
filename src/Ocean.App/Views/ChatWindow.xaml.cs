@@ -70,6 +70,7 @@ public partial class ChatWindow : Window
             _chat.ChatWindowActive = false;
             _chat.ChatWindowOpen = false;
             _chat.WindowThread = null;
+            _chat.WindowViewer.CloseCommand.Execute(null);
             if (Current == this) Current = null;
         };
         _chat.ChatWindowOpen = true;

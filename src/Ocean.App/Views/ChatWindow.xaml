@@ -98,5 +98,8 @@
                 <TextBlock x:Name="NoteText" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
             </StackPanel>
         </Border>
+
+        <!-- a message's picture, clicked here: the viewer over this window (Ocean's own is over its window) -->
+        <v:ViewerView Grid.ColumnSpan="2" DataContext="{Binding WindowViewer}" Visibility="{Binding IsOpen, Converter={StaticResource BoolToVis}}"/>
     </Grid>
 </Window>
