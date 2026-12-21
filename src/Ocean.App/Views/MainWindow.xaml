@@ -128,7 +128,7 @@
                     <Button Style="{StaticResource NavBtn}" Command="{Binding ShowHomeCommand}" Padding="8,6">
                         <StackPanel Orientation="Horizontal">
                             <!-- my picture when I have one, else the Ocean mark -->
-                            <c:AvatarView x:Name="Logo" Width="30" Height="30" VerticalAlignment="Center" PeerId="me"/>
+                            <c:AvatarView x:Name="Logo" Width="40" Height="40" VerticalAlignment="Center" PeerId="me" FallbackPadding="5"/>
                             <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Text="Ocean" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
                                 <TextBlock Style="{StaticResource Dim}" Text="{Binding IdentityText}" MaxWidth="140" TextTrimming="CharacterEllipsis" ToolTip="{Binding MyHost}" ToolTipService.InitialShowDelay="400"/>

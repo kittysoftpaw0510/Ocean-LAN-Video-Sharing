@@ -34,6 +34,11 @@ public sealed class AvatarView : Grid
         new PropertyMetadata(null, (d, _) => ((AvatarView)d).Refresh()));
     public ImageSource? Fallback { get => (ImageSource?)GetValue(FallbackProperty); set => SetValue(FallbackProperty, value); }
 
+    /// <summary>Room around <see cref="Fallback"/> (a mark drawn smaller than a picture would be).</summary>
+    public static readonly DependencyProperty FallbackPaddingProperty = DependencyProperty.Register(nameof(FallbackPadding), typeof(Thickness), typeof(AvatarView),
+        new PropertyMetadata(default(Thickness), (d, e) => ((AvatarView)d)._fallback.Margin = (Thickness)e.NewValue));
+    public Thickness FallbackPadding { get => (Thickness)GetValue(FallbackPaddingProperty); set => SetValue(FallbackPaddingProperty, value); }
+
     /// <summary>Pixels a side of the big picture: the picture's own size is 192.</summary>
     private const double Big = 160;
     /// <summary>
