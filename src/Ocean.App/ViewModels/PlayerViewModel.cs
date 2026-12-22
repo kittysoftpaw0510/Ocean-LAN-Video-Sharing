@@ -324,9 +324,13 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>
     /// What the in-app player opens: <see cref="Url"/>, marked "told=1" when this app tells the service where its
     /// playhead is (another PC's video, not a multicast). The service holds such a player's requests to the window
-    /// beyond the playhead, and before the first word of where it is, waits for it instead of fetching.
+    /// beyond the playhead, and before the first word of where it is, waits for it instead of fetching. A file of this
+    /// PC that the player won't open from disk (a WebM) is served to it over loopback (<see cref="Services.LocalMedia"/>).
     /// </summary>
-    public string? PlayerUrl => Url is { } u && !_multicast && StreamItemId() is not null ? u + (u.Contains('?') ? "&" : "?") + "told=1" : Url;
+    public string? PlayerUrl => Url is not { } u ? null
+        : !_multicast && StreamItemId() is not null ? u + (u.Contains('?') ? "&" : "?") + "told=1"
+        : !u.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? Services.LocalMedia.PlayableUrl(u)
+        : u;
 
     /// <summary>The item id of the stream playing (another PC's video through this PC's service), or null.</summary>
     private string? StreamItemId()
