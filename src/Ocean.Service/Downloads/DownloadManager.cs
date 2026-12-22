@@ -66,6 +66,9 @@ public sealed class DownloadManager : BackgroundService
     {
         _peers = peers; _cache = cache; _config = config; _events = events; _log = log;
         _path = Path.Combine(OceanDefaults.DataDir, "downloads.json");
+        _foldersPath = Path.Combine(OceanDefaults.DataDir, "download-folders.json");
+        try { if (File.Exists(_foldersPath)) _folders = Json.Deserialize<Dictionary<string, PeerFolder>>(File.ReadAllText(_foldersPath)) ?? new(); }
+        catch (Exception ex) { _log.LogWarning(ex, "download folders load failed"); }
         try
         {
             if (File.Exists(_path))
@@ -91,6 +94,43 @@ public sealed class DownloadManager : BackgroundService
                 AtomicFile.Write(_path, Json.Serialize(keep));
             }
             catch (Exception ex) { _log.LogWarning(ex, "downloads persist failed"); }
+        }
+    }
+
+    // ------------------------------------------------------------------ each person's folder in the downloads
+
+    /// <summary>A person's folder (in the downloads folder, or one chosen): its name, and the name it was made for.</summary>
+    private sealed class PeerFolder
+    {
+        public string Folder { get; set; } = "";
+        public string For { get; set; } = "";
+    }
+
+    private readonly string _foldersPath;
+    /// <summary>By node id: kept, so a person's folder stays theirs (another person of the same name gets another).</summary>
+    private Dictionary<string, PeerFolder> _folders = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The folder everything from a person goes into (shared videos and files, files sent in messages): named as Ocean
+    /// shows them (their user name, else their PC's). Made once and kept. A name another person's folder has already:
+    /// theirs with their PC's name after it ("KKK (DESKTOP-B12)"). A person called otherwise since: a folder for the new name.
+    /// </summary>
+    private string FolderOf(string peerId, string? user, string? pc)
+    {
+        var name = DisplayNames.Of(user, pc);
+        if (name.Length == 0) name = Core.Crypto.NodeIdentity.ShortId(peerId);
+        lock (_lock)
+        {
+            if (_folders.TryGetValue(peerId, out var known) && known.For == name && known.Folder.Length > 0) return known.Folder;
+            bool Taken(string folder) => _folders.Any(f => f.Key != peerId && string.Equals(f.Value.Folder, folder, StringComparison.OrdinalIgnoreCase));
+            var other = !string.IsNullOrWhiteSpace(pc) && !string.Equals(pc.Trim(), name, StringComparison.OrdinalIgnoreCase) ? pc.Trim() : Core.Crypto.NodeIdentity.ShortId(peerId);
+            var folder = SafeNames.FileName(name, "peer");
+            if (Taken(folder)) folder = SafeNames.FileName($"{name} ({other})", "peer");
+            for (var n = 2; Taken(folder); n++) folder = SafeNames.FileName($"{name} ({other}) {n}", "peer");
+            _folders[peerId] = new PeerFolder { Folder = folder, For = name };
+            try { AtomicFile.Write(_foldersPath, Json.Serialize(_folders)); }
+            catch (Exception ex) { _log.LogWarning(ex, "download folders persist failed"); }
+            return folder;
         }
     }
 
@@ -128,7 +168,7 @@ public sealed class DownloadManager : BackgroundService
             => FolderPath.Combine(shareNames.GetValueOrDefault(i.ShareId, "Shared"), i.Folder) + "/" + i.Name.Replace('/', '_').Replace('\\', '_');
 
         var baseDir = string.IsNullOrWhiteSpace(req.Destination) ? _config.Current.DownloadDir : req.Destination!;
-        var peerDir = Path.Combine(baseDir, SafeNames.FileName(cat.NodeName, "peer"));
+        var peerDir = Path.Combine(baseDir, FolderOf(req.PeerId, cat.UserName, cat.NodeName));
         // a folder the user chose: what was picked goes straight in (a file as is, a folder as itself)
         var here = req.Here && !string.IsNullOrWhiteSpace(req.Destination);
         var picked = items as IList<ItemDto> ?? items.ToList();
@@ -193,8 +233,8 @@ public sealed class DownloadManager : BackgroundService
     }
 
     /// <summary>
-    /// A file <paramref name="peerName"/> offered in a message: into the downloads folder under their name and
-    /// "Messages". Already coming: that download.
+    /// A file <paramref name="peerName"/> offered in a message: into the downloads folder, in their folder (as their
+    /// videos, <see cref="FolderOf"/>), under "Messages". Already coming: that download.
     /// </summary>
     public DownloadJobDto EnqueueChatFile(string peerId, string peerName, string messageId, ChatFileDto file)
     {
@@ -204,7 +244,8 @@ public sealed class DownloadManager : BackgroundService
         {
             if (_jobs.FirstOrDefault(j => j.PeerId == peerId && j.ItemId == itemId && j.Status is DownloadStatus.Queued or DownloadStatus.Running or DownloadStatus.Paused) is { } coming)
                 return coming.ToDto();
-            var dir = Path.Combine(_config.Current.DownloadDir, SafeNames.FileName(peerName, "peer"), "Messages");
+            var names = _peers.NamesOf(peerId);
+            var dir = Path.Combine(_config.Current.DownloadDir, names is { } n ? FolderOf(peerId, n.User, n.Pc) : FolderOf(peerId, peerName, null), "Messages");
             job = new DownloadJob
             {
                 Id = Core.Crypto.Passwords.ShortId(6), PeerId = peerId, PeerName = peerName, ItemId = itemId,

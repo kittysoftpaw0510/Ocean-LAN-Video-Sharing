@@ -280,6 +280,9 @@ public sealed class PeerService : IDisposable
     /// <summary>How a node is called in logs (its user's name, else the PC's).</summary>
     public string NameOf(string peerId) => _registry.TryGet(peerId, out var p) ? DisplayNames.Of(p.User, p.Name) : NodeIdentity.ShortId(peerId);
 
+    /// <summary>A node's user name and PC name, as last heard (null: not known here).</summary>
+    public (string User, string Pc)? NamesOf(string peerId) => _registry.TryGet(peerId, out var p) ? (p.User, p.Name) : null;
+
     public PeerInfoDto? Info(string peerId)
     {
         if (!_registry.TryGet(peerId, out var p)) return null;
